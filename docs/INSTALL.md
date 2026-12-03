@@ -1,0 +1,72 @@
+# Instalacja / Installation
+
+## Wymagania
+
+- **Kodi 19+** (Python 3 / `xbmc.python` ≥ 3.0.1)
+- Dostęp do internetu przy pierwszym uruchomieniu (pobranie Chrome for Testing)
+- Dla LibreELEC/CoreELEC Generic x86_64: typowy box z GPU/Vulkan lub fallback soft GPU
+- Gra na stronie [nfsu2.xyz](https://nfsu2.xyz) — własna kopia / seed zgodnie z zasadami serwisu
+
+## Instalacja z ZIP (wszystkie platformy)
+
+1. Skopiuj `plugin.program.nfsu2-<wersja>.zip` na urządzenie (SMB, pendrive, HTTP).
+2. W Kodi: **Add-ons → ⋮ → Install from zip file**.
+3. Wskaż zip → potwierdź.
+4. Addon pojawi się jako **Underground 2 Revived** (Program / Game).
+
+Aktualizacja = instalacja nowszego zipa nad starym (ustawienia w `addon_data` zostają).
+
+### Skąd wziąć zip
+
+- Release na GitHub: [Diseant/nfsu2_kodi](https://github.com/Diseant/nfsu2_kodi)
+- Albo zbuduj lokalnie: `./scripts/pack_zip.sh` (patrz [ARCHITECTURE.md](ARCHITECTURE.md))
+
+## LibreELEC / CoreELEC
+
+Docelowy tor:
+
+1. Play wtyczki.
+2. Addon mutuje Kodi (opcjonalnie), zatrzymuje Kodi, startuje **cage** (GBM) + Chrome for Testing.
+3. Po wyjściu z gry `trap` przywraca Kodi.
+
+Bootstrap LE (bez ręcznego SSH):
+
+- Archiwa w `plugin.program.nfsu2/resources/bin/`:
+  - `gbm-compat-x86_64.tar.gz` — cage / libseat / …
+  - `chrome-deps-x86_64.tar.gz` — GTK/X11/ATK/… dla CFT
+  - `vulkan-radeon-x86_64.tar.gz` — opcjonalny tor RADV
+- Przy Play wypakowanie do `userdata/addon_data/plugin.program.nfsu2/` + `LD_LIBRARY_PATH` + `chmod`.
+- Marker wersji: `resources/bin/BOOTSTRAP_VERSION` — nowszy addon odświeża bootstrap.
+
+Log silnika:
+
+```text
+userdata/addon_data/plugin.program.nfsu2/engine/engine.log
+```
+
+**Nie trzeba** ręcznie kopiować bibliotek ani `chmod` przez SSH.
+
+## Desktop Linux (X11 / Wayland)
+
+1. Zainstaluj zip w Kodi desktop.
+2. Play → Chrome for Testing w oknie / kiosk (bez DRM cage).
+3. Możesz wskazać własną ścieżkę przeglądarki w ustawieniach (`browser_path`), inaczej auto-download CFT.
+
+## Windows / macOS
+
+- Addon jest oznaczony `platform=all` i pobiera CFT pod hosta.
+- Sesja DRM cage jest specyficzna dla Linux/LE — na Win/mac oczekuj okna Chrome.
+- Testuj na aktualnym Kodi; zgłaszaj problemy w Issues.
+
+## Pierwszy Play — bootstrap CFT
+
+1. Sprawdzenie / pobranie **Chrome for Testing** → `addon_data/.../runtime/`.
+2. Na LE: unpack `*.tar.gz` z `resources/bin/`.
+3. Snapshot głośności Kodi → Pulse.
+4. Start Chrome z remote debugging (CDP), splash, seed, auto-Play freeroam.
+
+Wyłącz auto-download tylko jeśli CFT jest już lokalnie (`runtime_auto_download` / ścieżka przeglądarki).
+
+## English notes
+
+Install the versioned zip from Kodi’s “Install from zip”. On LibreELEC/CoreELEC the addon unpacks bundled GBM/Chrome dependency tarballs into addon_data and runs a fullscreen cage session. Desktop Linux/Windows/macOS use Chrome for Testing without the Linux DRM cage. First Play downloads CFT automatically unless disabled.

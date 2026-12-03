@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/
+.cursor/
+.tools/
+
+# Local probe / scratch (never ship)
+_probe_*.py
+tmp_*.py
+*.log
+
+# Build / stage trees (huge, local only)
+compat-stage/
+
+# Extracted bootstrap libs (keep only the .tar.gz bundles in git)
+plugin.program.nfsu2/resources/bin/chrome-deps/
+plugin.program.nfsu2/resources/bin/gbm-compat/
+plugin.program.nfsu2/resources/bin/vulkan-radeon/
+
+# Addon runtime data & secrets (Kodi userdata — never commit)
+addon_data/
+**/kodi_volume.json
+**/skin_osd/
+.env
+.env.*
+*.pem
+id_rsa
+id_rsa.pub
+id_ed25519
+id_ed25519.pub
+credentials.json
+*.kodi-pass*
+
+# Historical / local install zips at repo root (large).
+# Optional: place the current release under releases/ and force-add if desired.
+/plugin.program.nfsu2-*.zip
+
+# Optional local media duplicates at repo root
+/icon.png
+/icon.svg
+/logo.png

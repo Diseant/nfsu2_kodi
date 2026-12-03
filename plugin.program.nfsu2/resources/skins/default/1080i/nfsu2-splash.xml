@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<window>
+  <defaultcontrol always="true">500</defaultcontrol>
+  <coordinates>
+    <left>0</left>
+    <top>0</top>
+    <width>1920</width>
+    <height>1080</height>
+  </coordinates>
+  <controls>
+    <control type="image">
+      <left>0</left><top>0</top><width>1920</width><height>1080</height>
+      <texture colordiffuse="FF0D0D0D">white.png</texture>
+    </control>
+
+    <control type="image" id="501">
+      <left>560</left><top>280</top><width>800</width><height>200</height>
+      <texture>clearlogo.png</texture>
+      <aspectratio>keep</aspectratio>
+    </control>
+
+    <control type="label" id="510">
+      <left>160</left><top>520</top><width>1600</width><height>48</height>
+      <align>center</align>
+      <font>font36</font>
+      <textcolor>FFFFFFFF</textcolor>
+      <label>Underground 2 Revived</label>
+    </control>
+
+    <control type="label" id="511">
+      <left>160</left><top>580</top><width>1600</width><height>32</height>
+      <align>center</align>
+      <font>font13</font>
+      <textcolor>FF8A8A8A</textcolor>
+      <label>nfsu2.xyz</label>
+    </control>
+
+    <control type="label" id="512">
+      <left>200</left><top>640</top><width>1520</width><height>48</height>
+      <align>center</align>
+      <font>font13</font>
+      <textcolor>FFC4C4C4</textcolor>
+      <label>Loading</label>
+    </control>
+
+    <control type="label" id="513">
+      <left>200</left><top>700</top><width>1520</width><height>80</height>
+      <align>center</align><aligny>center</aligny>
+      <font>font12</font>
+      <textcolor>FF9A9A9A</textcolor>
+      <wrapmultiline>true</wrapmultiline>
+      <label>$ADDON[plugin.program.nfsu2 30180]</label>
+    </control>
+
+    <control type="button" id="500">
+      <left>-100</left><top>-100</top><width>1</width><height>1</height>
+      <label></label>
+      <texturefocus></texturefocus>
+      <texturenofocus></texturenofocus>
+    </control>
+  </controls>
+</window>

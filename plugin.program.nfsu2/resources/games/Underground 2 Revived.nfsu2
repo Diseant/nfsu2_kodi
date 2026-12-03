@@ -1,0 +1,7 @@
+{
+  "id": "nfsu2",
+  "title": "Underground 2 Revived",
+  "site": "https://nfsu2.xyz",
+  "launch": "plugin://plugin.program.nfsu2/?mode=play_game",
+  "note": "Kodi game session stub — not a libretro ROM. Launch via the add-on."
+}

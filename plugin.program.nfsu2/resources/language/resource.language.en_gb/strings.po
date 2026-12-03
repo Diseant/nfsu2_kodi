@@ -1,0 +1,464 @@
+# Kodi Media Center language file
+msgid ""
+msgstr ""
+"Project-Id-Version: plugin.program.nfsu2\n"
+"Language: en_GB\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgctxt "#30000"
+msgid "General"
+msgstr "General"
+
+msgctxt "#30001"
+msgid "Site URL"
+msgstr "Site URL"
+
+msgctxt "#30002"
+msgid "Game runtime binary (empty = auto)"
+msgstr "Game runtime binary (empty = auto)"
+
+msgctxt "#30003"
+msgid "Fullscreen game session (kiosk)"
+msgstr "Fullscreen game session (kiosk)"
+
+msgctxt "#30004"
+msgid "Mute Kodi while the game runs"
+msgstr "Mute Kodi while the game runs"
+
+msgctxt "#30005"
+msgid "Players cache TTL (seconds)"
+msgstr "Players cache TTL (seconds)"
+
+msgctxt "#30010"
+msgid "Cloud saves"
+msgstr "Cloud saves"
+
+msgctxt "#30011"
+msgid "Use the site's Cloud saves + passphrase"
+msgstr "Use the site's Cloud saves + passphrase"
+
+msgctxt "#30012"
+msgid "Passphrase is managed only on nfsu2.xyz (Saves)"
+msgstr "Passphrase is managed only on nfsu2.xyz (Saves)"
+
+msgctxt "#30100"
+msgid "Play"
+msgstr "Play"
+
+msgctxt "#30101"
+msgid "Saves"
+msgstr "Saves"
+
+msgctxt "#30102"
+msgid "Online"
+msgstr "Online"
+
+msgctxt "#30103"
+msgid "Friends"
+msgstr "Friends"
+
+msgctxt "#30104"
+msgid "Crews"
+msgstr "Crews"
+
+msgctxt "#30105"
+msgid "Music"
+msgstr "Music"
+
+msgctxt "#30106"
+msgid "Graphics"
+msgstr "Graphics"
+
+msgctxt "#30107"
+msgid "Game"
+msgstr "Game"
+
+msgctxt "#30108"
+msgid "Mods"
+msgstr "Mods"
+
+msgctxt "#30109"
+msgid "Controls"
+msgstr "Controls"
+
+msgctxt "#30110"
+msgid "About"
+msgstr "About"
+
+msgctxt "#30120"
+msgid "Playing now"
+msgstr "Playing now"
+
+msgctxt "#30121"
+msgid "in total"
+msgstr "in total"
+
+msgctxt "#30122"
+msgid "in free roam"
+msgstr "in free roam"
+
+msgctxt "#30123"
+msgid "in Online races"
+msgstr "in Online races"
+
+msgctxt "#30124"
+msgid "Play"
+msgstr "Play"
+
+msgctxt "#30125"
+msgid "Main menu"
+msgstr "Main menu"
+
+msgctxt "#30126"
+msgid "Refresh"
+msgstr "Refresh"
+
+msgctxt "#30127"
+msgid "Open in game"
+msgstr "Open in game"
+
+msgctxt "#30128"
+msgid "Changelog"
+msgstr "Changelog"
+
+msgctxt "#30129"
+msgid "Build info"
+msgstr "Build info"
+
+msgctxt "#30130"
+msgid "Could not reach nfsu2.xyz"
+msgstr "Could not reach nfsu2.xyz"
+
+msgctxt "#30131"
+msgid "Game runtime missing"
+msgstr "Game runtime missing"
+
+msgctxt "#30132"
+msgid "Could not start the game session. Check engine.log under addon_data."
+msgstr "Could not start the game session. Check engine.log under addon_data."
+
+msgctxt "#30133"
+msgid "Start game session"
+msgstr "Start game session"
+
+msgctxt "#30134"
+msgid "Fan project. Not affiliated with or endorsed by Electronic Arts."
+msgstr "Fan project. Not affiliated with or endorsed by Electronic Arts."
+
+msgctxt "#30135"
+msgid "Cloud saves use an 8-word passphrase on the site. Keep it safe — it is the only way back to your name and saves."
+msgstr "Cloud saves use an 8-word passphrase on the site. Keep it safe — it is the only way back to your name and saves."
+
+msgctxt "#30136"
+msgid "Server full / queue"
+msgstr "Server full / queue"
+
+msgctxt "#30137"
+msgid "Settings"
+msgstr "Settings"
+
+msgctxt "#30138"
+msgid "Discord"
+msgstr "Discord"
+
+msgctxt "#30140"
+msgid "Install / update game runtime"
+msgstr "Install / update game runtime"
+
+msgctxt "#30141"
+msgid "Play with current Online settings"
+msgstr "Play with current Online settings"
+
+msgctxt "#30142"
+msgid "Edit settings.ini as text"
+msgstr "Edit settings.ini as text"
+
+msgctxt "#30143"
+msgid "Open Cloud saves / vault on site"
+msgstr "Open Cloud saves / vault on site"
+
+msgctxt "#30144"
+msgid "Open music / playlist picker on site"
+msgstr "Open music / playlist picker on site"
+
+msgctxt "#30145"
+msgid "CDP debugging port"
+msgstr "CDP debugging port"
+
+msgctxt "#30146"
+msgid "LibreELEC: stop Kodi while game runs"
+msgstr "LibreELEC: stop Kodi while game runs"
+
+msgctxt "#30150"
+msgid "Add to Games / Favourites"
+msgstr "Add to Games / Favourites"
+
+msgctxt "#30151"
+msgid "Download game runtime if none found"
+msgstr "Download game runtime if none found"
+
+msgctxt "#30200"
+msgid "Player name (free roam)"
+msgstr "Player name (free roam)"
+
+msgctxt "#30201"
+msgid "Free roam on Play"
+msgstr "Free roam on Play"
+
+msgctxt "#30202"
+msgid "Online races on Play"
+msgstr "Online races on Play"
+
+msgctxt "#30203"
+msgid "License plate"
+msgstr "License plate"
+
+msgctxt "#30210"
+msgid "Cloud seed / passphrase"
+msgstr "Cloud seed / passphrase"
+
+msgctxt "#30211"
+msgid "8-word passphrase from nfsu2.xyz Saves — only way back to cloud data"
+msgstr "8-word passphrase from nfsu2.xyz Saves — only way back to cloud data"
+
+msgctxt "#30212"
+msgid "Seed registry"
+msgstr "Seed registry"
+
+msgctxt "#30220"
+msgid "Frame rate"
+msgstr "Frame rate"
+
+msgctxt "#30221"
+msgid "Fullscreen"
+msgstr "Fullscreen"
+
+msgctxt "#30230"
+msgid "Language"
+msgstr "Language"
+
+msgctxt "#30231"
+msgid "Movies"
+msgstr "Movies"
+
+msgctxt "#30232"
+msgid "Sound"
+msgstr "Sound"
+
+msgctxt "#30233"
+msgid "Autosave"
+msgstr "Autosave"
+
+msgctxt "#30152"
+msgid "Controls / gamepad"
+msgstr "Controller"
+
+msgctxt "#30153"
+msgid "Enable gamepad"
+msgstr "Enable controller"
+
+msgctxt "#30154"
+msgid "Button layout preset"
+msgstr "Button layout preset"
+
+msgctxt "#30155"
+msgid "Gamepad deadzone"
+msgstr "Controller deadzone"
+
+msgctxt "#30156"
+msgid "Confirm button index (empty=preset)"
+msgstr "Confirm button index (empty=preset)"
+
+msgctxt "#30157"
+msgid "Back button index (empty=preset)"
+msgstr "Back button index (empty=preset)"
+
+msgctxt "#30158"
+msgid "Desktop ANGLE (auto / vulkan / gl / swiftshader)"
+msgstr "Desktop ANGLE (auto / vulkan / gl / swiftshader)"
+
+msgctxt "#30160"
+msgid "Chrome audio backend (auto / pulse / alsa)"
+msgstr "Chrome audio backend (auto / pulse / alsa)"
+
+msgctxt "#30161"
+msgid "Force unmute / autoplay"
+msgstr "Force unmute / autoplay"
+
+msgctxt "#30162"
+msgid "Audio device override (empty = Kodi)"
+msgstr "Audio device override (empty = Kodi)"
+
+msgctxt "#30180"
+msgid "Preparing game runtime…"
+msgstr "Preparing game runtime…"
+
+msgctxt "#30181"
+msgid "Detecting best quality for this device…"
+msgstr "Detecting best quality for this device…"
+
+msgctxt "#30182"
+msgid "Quality profile: {0}"
+msgstr "Quality profile: {0}"
+
+msgctxt "#30183"
+msgid "Bootstrapping game dependencies…"
+msgstr "Bootstrapping game dependencies…"
+
+msgctxt "#30184"
+msgid "Chrome for Testing ({0})…"
+msgstr "Chrome for Testing ({0})…"
+
+msgctxt "#30185"
+msgid "Resolving game runtime ({0})…"
+msgstr "Resolving game runtime ({0})…"
+
+msgctxt "#30186"
+msgid "The add-on downloads Chrome for Testing into addon_data/runtime. Check the network and enable Auto-download game runtime."
+msgstr "The add-on downloads Chrome for Testing into addon_data/runtime. Check the network and enable Auto-download game runtime."
+
+msgctxt "#30187"
+msgid "Preparing display handoff (LibreELEC)…"
+msgstr "Preparing display handoff (LibreELEC)…"
+
+msgctxt "#30188"
+msgid "Starting game window…"
+msgstr "Starting game window…"
+
+msgctxt "#30189"
+msgid "Starting Underground 2 Revived…"
+msgstr "Starting Underground 2 Revived…"
+
+msgctxt "#30190"
+msgid "Repairing Chrome for Testing…"
+msgstr "Repairing Chrome for Testing…"
+
+msgctxt "#30191"
+msgid "Software GPU (SwiftShader)…"
+msgstr "Software GPU (SwiftShader)…"
+
+msgctxt "#30192"
+msgid "Retry Chrome (ANGLE {0})…"
+msgstr "Retry Chrome (ANGLE {0})…"
+
+msgctxt "#30193"
+msgid "Checking WebGPU…"
+msgstr "Checking WebGPU…"
+
+msgctxt "#30194"
+msgid "Injecting profile / cloud…"
+msgstr "Injecting profile / cloud…"
+
+msgctxt "#30195"
+msgid "Quality profile"
+msgstr "Quality profile"
+
+msgctxt "#30196"
+msgid "Desktop ANGLE"
+msgstr "Desktop ANGLE"
+
+msgctxt "#30197"
+msgid "Soft GPU resolution"
+msgstr "Soft GPU resolution"
+
+msgctxt "#30198"
+msgid "Auto-download runtime"
+msgstr "Auto-download runtime"
+
+msgctxt "#30199"
+msgid "OK = download CFT"
+msgstr "OK = download CFT"
+
+msgctxt "#30240"
+msgid "Play"
+msgstr "Play"
+
+msgctxt "#30241"
+msgid "Cloud"
+msgstr "Cloud"
+
+msgctxt "#30242"
+msgid "Graphics"
+msgstr "Graphics"
+
+msgctxt "#30243"
+msgid "Game"
+msgstr "Game"
+
+msgctxt "#30244"
+msgid "Audio"
+msgstr "Audio"
+
+msgctxt "#30245"
+msgid "Mods"
+msgstr "Mods"
+
+msgctxt "#30246"
+msgid "Controller"
+msgstr "Controller"
+
+msgctxt "#30247"
+msgid "Runtime"
+msgstr "Runtime"
+
+msgctxt "#30248"
+msgid "Info"
+msgstr "Info"
+
+msgctxt "#30250"
+msgid "Add-on"
+msgstr "Add-on"
+
+msgctxt "#30251"
+msgid "community help"
+msgstr "community help"
+
+msgctxt "#30252"
+msgid "Kodi default"
+msgstr "Kodi default"
+
+msgctxt "#30253"
+msgid "Kodi volume"
+msgstr "Kodi volume"
+
+msgctxt "#30254"
+msgid "Mute"
+msgstr "Mute"
+
+msgctxt "#30260"
+msgid "Start + roam/online. OK = edit / cycle values."
+msgstr "Start + roam/online. OK = edit / cycle values."
+
+msgctxt "#30261"
+msgid "Cloud seed + online/roam options from nfsu2.xyz."
+msgstr "Cloud seed + online/roam options from nfsu2.xyz."
+
+msgctxt "#30262"
+msgid "Full graphics (fps, resolution, HUD, snow…)."
+msgstr "Full graphics (fps, resolution, HUD, snow…)."
+
+msgctxt "#30263"
+msgid "Game / intro options from nfsu2.xyz."
+msgstr "Game / intro options from nfsu2.xyz."
+
+msgctxt "#30264"
+msgid "Game audio + Chrome backend (Pulse/ALSA) for Chromebook."
+msgstr "Game audio + Chrome backend (Pulse/ALSA) for Chromebook."
+
+msgctxt "#30265"
+msgid "All mod flags from the site."
+msgstr "All mod flags from the site."
+
+msgctxt "#30266"
+msgid "Controller, deadzone, key and button mapping."
+msgstr "Controller, deadzone, key and button mapping."
+
+msgctxt "#30267"
+msgid "Quality profile, ANGLE, soft resolution, CFT."
+msgstr "Quality profile, ANGLE, soft resolution, CFT."
+
+msgctxt "#30268"
+msgid "Fan client · full settings catalog."
+msgstr "Fan client · full settings catalog."
