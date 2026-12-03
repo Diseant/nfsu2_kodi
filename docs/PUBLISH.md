@@ -1,44 +1,56 @@
-# Publikacja na GitHub
+# Publishing to GitHub
 
-Repo docelowe: **https://github.com/Diseant/nfsu2_kodi**  
-Gałąź: `main`
+Target: **https://github.com/Diseant/nfsu2_kodi** · branch `main` · provider **Diseant**
 
-## Jednorazowe logowanie (`gh`)
+## Git LFS (required for bootstrap tarballs)
+
+Large files under `plugin.program.nfsu2/resources/bin/*.tar.gz` are tracked with **Git LFS** (especially `vulkan-radeon-x86_64.tar.gz` ≈ 59 MB).
 
 ```bash
-export PATH="/path/to/nfsu2_kodi/.tools:$PATH"   # lub zainstaluj gh systemowo
+# one-time (system or portable binary on PATH)
+git lfs install
+git lfs pull   # after clone / fetch
+```
+
+`.gitattributes` must track:
+
+```text
+plugin.program.nfsu2/resources/bin/*.tar.gz filter=lfs diff=lfs merge=lfs -text
+```
+
+Do **not** commit raw multi‑dozen‑MB blobs outside LFS. Prefer a normal commit + `git push`; rewrite history (`git lfs migrate` + force-push) only when cleaning past non-LFS blobs from `main`.
+
+## Auth (`gh` / HTTPS)
+
+```bash
+export PATH="/path/to/nfsu2_kodi/.tools:$PATH"   # optional portable gh / git-lfs
 gh auth login --hostname github.com --git-protocol https --web
-# zaloguj się jako Diseant i zatwierdź uprawnienia repo
 ```
 
-Albo token:
+Or: `printf '%s' "$GH_TOKEN" | gh auth login --hostname github.com --with-token`  
+Classic PAT scopes: `repo`, `read:org` (and LFS uses the same HTTPS credentials).
+
+## Push
 
 ```bash
-printf '%s' "$GH_TOKEN" | gh auth login --hostname github.com --with-token
-```
-
-Wymagane scopes (classic PAT): `repo`, `read:org`.
-
-## Utworzenie / push
-
-Z katalogu repo (już zainicjalizowanego lokalnie):
-
-```bash
-cd /home/kamil/Projekty/nfsu2_kodi
-
-# jeśli repo jeszcze nie istnieje:
-gh repo create Diseant/nfsu2_kodi --public --source=. --remote=origin --push \
-  --description "Underground 2 Revived — Kodi launcher for nfsu2.xyz"
-
-# jeśli remote już jest (pusty lub istniejący):
 git remote add origin https://github.com/Diseant/nfsu2_kodi.git 2>/dev/null || true
 git push -u origin main
+# LFS objects: git lfs push origin main
 ```
 
-Bez force-push na `main`, chyba że świadomie wymieniasz historię.
+Avoid force-push to `main` unless you intentionally replaced history (e.g. LFS migrate).
 
-## Co jest w commicie
+## What belongs in the tree
 
-- `plugin.program.nfsu2/` (źródła + bin/*.tar.gz bootstrap)
-- `docs/`, `README.md`, `LICENSE`, `scripts/pack_zip.sh`, `.gitignore`
-- bez zipów historycznych, `compat-stage/`, sekretów i wypakowanych deps
+- `plugin.program.nfsu2/` (sources + LFS-backed `bin/*.tar.gz`)
+- `docs/`, English root `README.md`, `LICENSE`, `scripts/pack_zip.sh`, `.gitignore`, `.gitattributes`
+- **Not:** packed release zips, `compat-stage/`, secrets, extracted dep trees, `.tools/`
+
+## Installable Kodi zip
+
+```bash
+./scripts/pack_zip.sh            # version from addon.xml
+./scripts/pack_zip.sh 1.7.38     # override zip name version
+```
+
+Ship the zip via GitHub **Releases** if you want one-click install without cloning LFS.

@@ -18,16 +18,21 @@ Aktualizacja = instalacja nowszego zipa nad starym (ustawienia w `addon_data` zo
 
 ### Skąd wziąć zip
 
-- Release na GitHub: [Diseant/nfsu2_kodi](https://github.com/Diseant/nfsu2_kodi)
+- Release / zip na GitHub: [Diseant/nfsu2_kodi](https://github.com/Diseant/nfsu2_kodi)
 - Albo zbuduj lokalnie: `./scripts/pack_zip.sh` (patrz [ARCHITECTURE.md](ARCHITECTURE.md))
+- Clone źródła: `git lfs install && git clone … && git lfs pull` — archiwa `resources/bin/*.tar.gz` są w **Git LFS**
 
 ## LibreELEC / CoreELEC
 
+Na **LibreELEC Generic** Play = pełnoekranowa sesja gry z **nfsu2.xyz** (DRM handoff), **nie** osobne okno przeglądarki obok Kodi.
+
 Docelowy tor:
 
-1. Play wtyczki.
-2. Addon mutuje Kodi (opcjonalnie), zatrzymuje Kodi, startuje **cage** (GBM) + Chrome for Testing.
-3. Po wyjściu z gry `trap` przywraca Kodi.
+1. Play wtyczki (splash w Kodi).
+2. Addon pobiera **game runtime** (Chrome for Testing) do `addon_data/runtime` jeśli brak.
+3. `systemd-run` startuje sesję poza cgroupem Kodi → szybkie zwolnienie DRM (SIGTERM/SIGKILL) → **cage** (GBM, Wayland) + runtime w kiosku → nfsu2.xyz.
+4. Cage retry 2–3× przy zajętym DRM; `LIBSEAT_BACKEND=builtin` gdy brak seatd.
+5. Po wyjściu z gry `trap` przywraca Kodi; diagnostyka: `engine/engine.log`.
 
 Bootstrap LE (bez ręcznego SSH):
 
