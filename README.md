@@ -72,6 +72,7 @@ Szczegóły: [docs/INSTALL.md](docs/INSTALL.md) · [docs/USAGE.md](docs/USAGE.md
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Struktura katalogów, silnik, CDP, packing |
 | [docs/CREDITS.md](docs/CREDITS.md) | Ikony game-icons.net (CC BY 3.0) |
 | [docs/LIMITATIONS.md](docs/LIMITATIONS.md) | Chromebook / soft GPU / znane ograniczenia |
+| [docs/PUBLISH.md](docs/PUBLISH.md) | Push na GitHub (`Diseant/nfsu2_kodi`) |
 
 Pakowanie zip ze źródeł:
 
