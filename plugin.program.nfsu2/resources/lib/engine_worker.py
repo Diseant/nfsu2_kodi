@@ -16,6 +16,29 @@ import time
 import types
 
 
+def _resolve_addon_path(addon_path: str) -> str:
+    """
+    Kodi can pass addon paths to us as special://home/special://profile.
+    engine_worker runs outside Kodi, so we must translate to real filesystem paths
+    before building sys.path/imports from addon_path/resources.
+    """
+    if not addon_path:
+        return addon_path
+    if not isinstance(addon_path, str) or not addon_path.startswith("special://"):
+        return addon_path
+
+    home = os.path.expanduser("~")
+    out = addon_path
+    out = out.replace("special://profile/", os.path.join(home, ".kodi", "userdata") + os.sep)
+    out = out.replace("special://userdata/", os.path.join(home, ".kodi", "userdata") + os.sep)
+    out = out.replace("special://home/", os.path.join(home, ".kodi") + os.sep)
+    if os.path.isdir("/storage/.kodi"):
+        out = out.replace("special://profile/", "/storage/.kodi/userdata/")
+        out = out.replace("special://userdata/", "/storage/.kodi/userdata/")
+        out = out.replace("special://home/", "/storage/.kodi/")
+    return out
+
+
 def _install_stubs(addon_path: str) -> None:
     """
     Minimal xbmc* stubs for LibreELEC handoff (python outside kodi.bin).
@@ -242,7 +265,7 @@ def main() -> int:
     with open(sys.argv[1], "r", encoding="utf-8") as fh:
         cfg = json.load(fh)
 
-    addon_path = cfg.get("addon_path") or ""
+    addon_path = _resolve_addon_path(cfg.get("addon_path") or "")
     resources = os.path.join(addon_path, "resources")
     if resources not in sys.path:
         sys.path.insert(0, resources)

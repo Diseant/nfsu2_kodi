@@ -20,6 +20,7 @@ from typing import Tuple
 import xbmc
 import xbmcaddon
 import xbmcgui
+import xbmcvfs
 
 from . import compat, runtime
 from .profile import addon_data_dir, get_profile
@@ -118,7 +119,13 @@ def write_launch_config(
         "port": port,
         "backend": backend,
         "profile_dir": runtime.chrome_profile_dir(),
-        "addon_path": ADDON.getAddonInfo("path"),
+        # Kodi can return special:// paths for addon "path" depending on platform/build.
+        # engine_worker must get a real filesystem path to build sys.path and imports.
+        "addon_path": (
+            xbmcvfs.translatePath(ADDON.getAddonInfo("path"))
+            if str(ADDON.getAddonInfo("path") or "").startswith("special://")
+            else ADDON.getAddonInfo("path")
+        ),
         "display_mode": display_mode,
         "cloud_seed": cloud_seed or "",
     }
