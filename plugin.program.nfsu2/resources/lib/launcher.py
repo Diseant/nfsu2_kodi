@@ -559,39 +559,21 @@ def launch_site_inplace(
             ) and not desktop_hw
 
             def _probe_json(info: str) -> dict:
-                if not info or info.startswith("gpu-probe-failed"):
-                    return {}
-                try:
-                    import json as _json
-
-                    g = _json.loads(info) if info.lstrip().startswith("{") else {}
-                    return g if isinstance(g, dict) else {}
-                except Exception:
-                    return {}
+                return cdp.parse_gpu_probe(info)
 
             def _is_software_renderer(info: str) -> bool:
-                g = _probe_json(info)
-                if g.get("swiftshader") is True:
-                    return True
-                low = (info or "").lower()
-                return any(
-                    s in low
-                    for s in (
-                        "swiftshader",
-                        "llvmpipe",
-                        "softpipe",
-                        "lavapipe",
-                        "microsoft basic render",
-                        "software rasterizer",
-                        "google swiftshader",
-                    )
-                )
+                # Match renderer/vendor identity only — never whole JSON
+                # (probe always includes key "swiftshader": false → false soft=1).
+                return cdp.is_software_gpu_probe(info)
 
             def _is_swiftshader_probe(info: str) -> bool:
                 return _is_software_renderer(info)
 
+            def _has_hw_gl(info: str) -> bool:
+                return cdp.is_hardware_gl_probe(info)
+
             def _adapter_ok(info: str) -> bool:
-                """True only when requestAdapter succeeded (None/false = fail)."""
+                """True when requestAdapter succeeded on a non-soft adapter."""
                 if not info or info.startswith("gpu-probe-failed"):
                     return False
                 g = _probe_json(info)
@@ -599,8 +581,6 @@ def launch_site_inplace(
                     if g.get("webgpu") is False:
                         return False
                     # Soft renderer on desktop = not OK (unplayable freeroam)
-                    if desktop_hw and g.get("swiftshader") is True:
-                        return False
                     if desktop_hw and _is_software_renderer(info):
                         return False
                     return g.get("adapter") is True
@@ -615,12 +595,18 @@ def launch_site_inplace(
 
             def _log_gpu_verdict(info: str, *, ok: bool, note: str = "") -> None:
                 g = _probe_json(info)
-                renderer = (g.get("renderer") or "") if g else ""
+                gl_r = (g.get("glRenderer") or g.get("renderer") or "") if g else ""
+                adapter_name = (g.get("adapterName") or "") if g else ""
                 vendor = (g.get("vendor") or "") if g else ""
                 soft = _is_software_renderer(info)
+                adapter = g.get("adapter") if g else None
+                webgpu = g.get("webgpu") if g else None
                 line = (
                     f"[nfsu2] gpu_verify ok={int(ok)} soft={int(soft)} "
-                    f"vendor={vendor or '-'} renderer={renderer or '-'} "
+                    f"adapter={adapter if adapter is not None else '-'} "
+                    f"webgpu={webgpu if webgpu is not None else '-'} "
+                    f"vendor={vendor or '-'} gl={gl_r or '-'} "
+                    f"webgpu_adapter={adapter_name or '-'} "
                     f"gl_mode={gl_mode or '-'} {note}"
                 ).strip()
                 xbmc.log(line, xbmc.LOGINFO if ok and not soft else xbmc.LOGWARNING)
@@ -630,19 +616,27 @@ def launch_site_inplace(
                     pass
 
             adapter_ok = _adapter_ok(gpu_info)
-            # Desktop: soft renderer is a hard fail (retry below). Probe flake → continue HW.
-            if desktop_hw and _is_software_renderer(gpu_info):
+            hw_gl = _has_hw_gl(gpu_info)
+            # Desktop: true soft (SwiftShader/llvmpipe) → hard fail / GL retry.
+            # Hardware Intel/Mesa GL with missing WebGPU adapter → continue (compat
+            # shim / game path); do NOT refuse as "Software renderer refused".
+            if desktop_hw and _is_software_renderer(gpu_info) and not hw_gl:
                 adapter_ok = False
                 _log_gpu_verdict(gpu_info, ok=False, note="software-renderer-detected")
-            elif desktop_hw and not adapter_ok and not _is_software_renderer(gpu_info):
-                if gpu_info.startswith("gpu-probe-failed") or not _probe_json(gpu_info):
+            elif desktop_hw and not adapter_ok:
+                if hw_gl or gpu_info.startswith("gpu-probe-failed") or not _probe_json(gpu_info):
                     xbmc.log(
-                        "[nfsu2-engine] desktop WebGPU probe inconclusive — "
-                        "continuing on host GPU (no SwiftShader fallback)",
+                        "[nfsu2-engine] desktop WebGPU adapter missing/flaky but "
+                        "hardware GL present — continuing (no SwiftShader fallback)",
                         xbmc.LOGWARNING,
                     )
                     adapter_ok = True
-                    _log_gpu_verdict(gpu_info, ok=True, note="probe-inconclusive-continue-hw")
+                    note = (
+                        "hw-gl-continue-without-adapter"
+                        if hw_gl
+                        else "probe-inconclusive-continue-hw"
+                    )
+                    _log_gpu_verdict(gpu_info, ok=True, note=note)
                 else:
                     _log_gpu_verdict(gpu_info, ok=False, note="adapter-missing")
             else:
@@ -657,18 +651,32 @@ def launch_site_inplace(
                         prof_name = "-"
                     host = runtime.preferred_host_vulkan_icd() or "(none)"
                     g = _probe_json(info)
-                    renderer = (g.get("renderer") if g else None) or "-"
+                    gl_r = (g.get("glRenderer") or g.get("renderer") if g else None) or "-"
+                    adapter_name = (g.get("adapterName") if g else None) or "-"
+                    soft = _is_software_renderer(info)
+                    if soft:
+                        headline = (
+                            "Hardware GPU / WebGPU required — software renderer refused.\n\n"
+                            "Detected a software GPU (SwiftShader / llvmpipe / softpipe), "
+                            "not Intel/Mesa hardware.\n"
+                            "Autodetect will not fall back to SwiftShader on desktop DRM.\n\n"
+                        )
+                    else:
+                        headline = (
+                            "Hardware GPU context missing after ANGLE retries.\n\n"
+                            "WebGPU adapter stayed unavailable and no Intel/Mesa GL "
+                            "renderer was reported.\n\n"
+                        )
                     return (
-                        "Hardware GPU / WebGPU required — software renderer refused.\n\n"
-                        "Forced hardware acceleration did not get an Intel/Mesa GPU context.\n"
-                        "Autodetect will not fall back to SwiftShader/llvmpipe.\n\n"
-                        "Check:\n"
+                        headline
+                        + "Check:\n"
                         "1. Install google-chrome or chromium (system Chrome preferred)\n"
                         "2. Host Mesa Intel driver (i965/iris) — leave «Desktop ANGLE» on auto\n"
                         "3. Runtime → Install / update game runtime\n"
                         "4. Runtime → Show last game error / engine.log\n\n"
                         f"Profile: {prof_name}\nANGLE: {mode}\ngl_mode: {gl_mode or '-'}\n"
-                        f"Host ICD: {host}\nRenderer: {renderer}\n"
+                        f"Host ICD: {host}\nGL renderer: {gl_r}\n"
+                        f"WebGPU adapter: {adapter_name}\n"
                         f"Probe: {(info or '')[:280]}"
                     )
                 return (
@@ -725,10 +733,14 @@ def launch_site_inplace(
                 except Exception as exc:
                     gpu_info = f"gpu-probe-failed:{exc}"
                 adapter_ok = _adapter_ok(gpu_info)
-                if desktop_hw and _is_software_renderer(gpu_info):
+                if desktop_hw and _is_software_renderer(gpu_info) and not _has_hw_gl(gpu_info):
                     adapter_ok = False
-                elif desktop_hw and not adapter_ok and not _is_software_renderer(gpu_info):
-                    if gpu_info.startswith("gpu-probe-failed") or not _probe_json(gpu_info):
+                elif desktop_hw and not adapter_ok:
+                    if (
+                        _has_hw_gl(gpu_info)
+                        or gpu_info.startswith("gpu-probe-failed")
+                        or not _probe_json(gpu_info)
+                    ):
                         adapter_ok = True
                 _log_gpu_verdict(gpu_info, ok=adapter_ok, note=f"after-retry-{gl_mode}")
                 try:
@@ -739,10 +751,11 @@ def launch_site_inplace(
                     pass
                 return adapter_ok
 
-            # Software renderer on desktop → one alternate hardware GL mode, then fail loud.
+            # True software renderer on desktop → one alternate hardware GL mode, then fail loud.
             if (
                 desktop_hw
                 and _is_software_renderer(gpu_info)
+                and not _has_hw_gl(gpu_info)
                 and angle_mode in ("gl", "vulkan", "opengl")
                 and len(gl_modes) > 1
                 and gl_mode == gl_modes[0]
@@ -798,12 +811,13 @@ def launch_site_inplace(
                         gpu_info = f"gpu-probe-failed:{exc}"
                         xbmc.log(f"[nfsu2-engine] force probe: {exc}", xbmc.LOGWARNING)
                     adapter_ok = _adapter_ok(gpu_info)
-                    if desktop_hw and _is_software_renderer(gpu_info):
+                    if desktop_hw and _is_software_renderer(gpu_info) and not _has_hw_gl(gpu_info):
                         adapter_ok = False
                         if len(gl_modes) > 1 and gl_mode == gl_modes[0]:
                             _retry_hw_gl(gl_modes[1], "soft-after-angle-retry")
-                    elif desktop_hw and not adapter_ok and not _is_software_renderer(gpu_info):
-                        adapter_ok = True
+                    elif desktop_hw and not adapter_ok:
+                        if _has_hw_gl(gpu_info) or not _probe_json(gpu_info):
+                            adapter_ok = True
                     if adapter_ok:
                         break
 

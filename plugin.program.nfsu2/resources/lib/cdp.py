@@ -19,7 +19,7 @@ import xbmc
 
 
 def _http_json(url: str, timeout: float = 5.0) -> Any:
-    req = Request(url, headers={"User-Agent": "plugin.program.nfsu2/1.7.49"})
+    req = Request(url, headers={"User-Agent": "plugin.program.nfsu2/1.7.50"})
     with urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
@@ -1841,8 +1841,127 @@ def _safe_evaluate(
         raise last
     raise RuntimeError("CDP evaluate failed")
 
+# True software-only GPU identity tokens (match against renderer/vendor strings only —
+# never against whole probe JSON, which always contains a "swiftshader" key).
+_SOFT_GPU_TOKENS = (
+    "swiftshader",
+    "llvmpipe",
+    "softpipe",
+    "lavapipe",
+    "microsoft basic render",
+    "software rasterizer",
+    "google swiftshader",
+)
+_HW_GPU_TOKENS = (
+    "intel",
+    "mesa",
+    "iris",
+    "i965",
+    "amd",
+    "radeon",
+    "nvidia",
+    "geforce",
+    "quadro",
+    "angle (intel",
+    "angle (amd",
+    "angle (nvidia",
+    "uhd graphics",
+    "hd graphics",
+)
+
+
+def parse_gpu_probe(info: str) -> Dict[str, Any]:
+    """Parse probe_gpu JSON; empty dict on failure / non-JSON."""
+    if not info or str(info).startswith("gpu-probe-failed"):
+        return {}
+    try:
+        raw = info if isinstance(info, str) else str(info)
+        g = json.loads(raw) if raw.lstrip().startswith("{") else {}
+        return g if isinstance(g, dict) else {}
+    except Exception:
+        return {}
+
+
+def gpu_probe_identity_blob(info: str, g: Optional[Dict[str, Any]] = None) -> str:
+    """
+    Renderer/vendor/adapter identity only — never the whole JSON dump.
+
+    Matching soft tokens against the full probe string false-positives on the
+    key name ``"swiftshader": false`` (v1.7.48/49 loud-fail path).
+    """
+    data = g if g is not None else parse_gpu_probe(info)
+    if data:
+        parts = [
+            str(data.get("glRenderer") or ""),
+            str(data.get("renderer") or ""),
+            str(data.get("adapterName") or ""),
+            str(data.get("vendor") or ""),
+            str(data.get("backend") or ""),
+        ]
+        ai = data.get("adapterInfo")
+        if isinstance(ai, dict):
+            for key in ("vendor", "device", "description", "architecture"):
+                parts.append(str(ai.get(key) or ""))
+        return " ".join(parts).lower()
+    # Non-JSON fallback: strip known JSON key names that would false-positive.
+    low = (info or "").lower()
+    for noise in (
+        '"swiftshader"',
+        "'swiftshader'",
+        '"soft"',
+        "'soft'",
+        "swiftshader:",
+        "soft:",
+    ):
+        low = low.replace(noise, " ")
+    return low
+
+
+def is_software_gpu_probe(info: str) -> bool:
+    """
+    True only for real software rasterizers (SwiftShader / llvmpipe / softpipe / …).
+
+    Hardware Intel/Mesa/ANGLE-on-Intel must return False even when WebGPU adapter
+    is missing or the probe JSON contains ``"swiftshader": false``.
+    """
+    g = parse_gpu_probe(info)
+    blob = gpu_probe_identity_blob(info, g)
+    soft_in_blob = any(tok in blob for tok in _SOFT_GPU_TOKENS)
+    hw_in_blob = any(tok in blob for tok in _HW_GPU_TOKENS)
+    if g:
+        flagged = g.get("soft") is True or g.get("swiftshader") is True
+        if flagged:
+            # Explicit soft flag — still prefer clear HW GL identity (mis-parse guard).
+            if hw_in_blob and not soft_in_blob:
+                return False
+            return True
+        if g.get("soft") is False or g.get("swiftshader") is False:
+            return soft_in_blob
+        if g.get("intel") is True or g.get("hardware") is True:
+            return soft_in_blob  # only soft if identity string says so
+        if soft_in_blob:
+            return True
+        return False
+    return soft_in_blob
+
+
+def is_hardware_gl_probe(info: str) -> bool:
+    """True when WebGL/ANGLE reports a host GPU (Intel/Mesa/AMD/NVIDIA), not soft."""
+    if is_software_gpu_probe(info):
+        return False
+    g = parse_gpu_probe(info)
+    if g.get("intel") is True or g.get("hardware") is True:
+        return True
+    blob = gpu_probe_identity_blob(info, g)
+    if any(tok in blob for tok in _HW_GPU_TOKENS):
+        return True
+    # Any non-empty non-soft GL renderer counts as hardware context present.
+    renderer = str(g.get("glRenderer") or g.get("renderer") or "").strip()
+    return bool(renderer)
+
+
 def probe_gpu(port: int, timeout: float = 20.0) -> str:
-    """Best-effort chrome://gpu summary via CDP (for engine.log)."""
+    """Best-effort WebGL + WebGPU summary via CDP (for engine.log / gpu_verify)."""
     session = CDPSession(port=port)
     try:
         session.connect(timeout=timeout)
@@ -1854,7 +1973,20 @@ def probe_gpu(port: int, timeout: float = 20.0) -> str:
         # Prefer JS WebGPU + WebGL renderer string over navigating chrome://gpu
         expr = r"""
 (async () => {
-  const out = { webgpu: !!navigator.gpu, renderer: null, vendor: null, adapter: null, swiftshader: false, backend: null, compat: false };
+  const out = {
+    webgpu: !!navigator.gpu,
+    renderer: null,
+    glRenderer: null,
+    adapterName: null,
+    vendor: null,
+    adapter: null,
+    soft: false,
+    swiftshader: false,
+    backend: null,
+    compat: false,
+    hardware: false,
+    intel: false,
+  };
   try {
     const c = document.createElement('canvas');
     const gl = c.getContext('webgl2') || c.getContext('webgl') || c.getContext('experimental-webgl');
@@ -1862,11 +1994,12 @@ def probe_gpu(port: int, timeout: float = 20.0) -> str:
       const ext = gl.getExtension('WEBGL_debug_renderer_info');
       if (ext) {
         out.vendor = gl.getParameter(ext.UNMASKED_VENDOR_WEBGL);
-        out.renderer = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
+        out.glRenderer = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
       } else {
-        out.renderer = gl.getParameter(gl.RENDERER);
+        out.glRenderer = gl.getParameter(gl.RENDERER);
         out.vendor = gl.getParameter(gl.VENDOR);
       }
+      out.renderer = out.glRenderer;
     }
   } catch (e) { out.glErr = String(e); }
   try {
@@ -1902,7 +2035,8 @@ def probe_gpu(port: int, timeout: float = 20.0) -> str:
           const info = a.info || (a.requestAdapterInfo ? await a.requestAdapterInfo() : null);
           if (info) {
             out.vendor = out.vendor || info.vendor || null;
-            out.renderer = out.renderer || info.device || info.description || null;
+            out.adapterName = info.device || info.description || null;
+            out.renderer = out.glRenderer || out.adapterName;
             out.adapterInfo = info;
             out.backend = info.architecture || info.backend || null;
           }
@@ -1913,10 +2047,19 @@ def probe_gpu(port: int, timeout: float = 20.0) -> str:
       }
     }
   } catch (e) { out.gpuErr = String(e); }
-  const r = ((out.renderer || '') + ' ' + (out.vendor || '') + ' ' + JSON.stringify(out.adapterInfo || {})).toLowerCase();
-  out.swiftshader = /swiftshader|llvmpipe|softpipe|microsoft basic render|lavapipe|software rasterizer/.test(' ' + r + ' ');
-  out.hardware = !out.swiftshader && !!(out.renderer || out.adapter);
-  out.intel = /intel|mesa.*intel|\bi965\b|\biris\b|\bhud\b|\buhd\b/.test(' ' + r + ' ');
+  // Soft match ONLY on identity strings — never on JSON key names.
+  const r = (
+    (out.glRenderer || '') + ' ' +
+    (out.adapterName || '') + ' ' +
+    (out.renderer || '') + ' ' +
+    (out.vendor || '') + ' ' +
+    JSON.stringify(out.adapterInfo || {})
+  ).toLowerCase();
+  const softRe = /swiftshader|llvmpipe|softpipe|microsoft basic render|lavapipe|software rasterizer/;
+  out.soft = softRe.test(' ' + r + ' ');
+  out.swiftshader = out.soft; // alias kept for older log parsers
+  out.hardware = !out.soft && !!(out.glRenderer || out.renderer || out.adapter);
+  out.intel = /intel|mesa.*intel|\bi965\b|\biris\b|\bhud\b|\buhd\b|hd graphics/.test(' ' + r + ' ');
   return out;
 })()
 """
@@ -2166,7 +2309,7 @@ def _early_hide_js() -> str:
       + '@keyframes nfsu2pulse{0%,100%{opacity:.35}50%{opacity:1}}'
       + '#nfsu2-exit-modal{z-index:2147483647!important;cursor:none!important;}'
 
-    var COVER_CSS_VER = '1.7.49-overlay';
+    var COVER_CSS_VER = '1.7.50-overlay';
     var ensureCoverCss = function () {
       try {
         var st = document.getElementById('nfsu2-early-hide');
