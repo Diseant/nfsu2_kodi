@@ -19,7 +19,7 @@ from urllib.request import Request, urlopen
 
 from . import profile as profile_mod
 
-BOOTSTRAP_VERSION = "1.7.39"
+BOOTSTRAP_VERSION = "1.7.40"
 
 # Official Diseant release assets (real gzip tarballs, not LFS pointers)
 _BOOTSTRAP_RELEASE_TAG = f"v{BOOTSTRAP_VERSION}"
@@ -27,7 +27,7 @@ _BOOTSTRAP_DOWNLOAD_BASE = (
     f"https://github.com/Diseant/nfsu2_kodi/releases/download/{_BOOTSTRAP_RELEASE_TAG}"
 )
 # Fallback when a fresh tag is not published yet — last known full release
-_BOOTSTRAP_FALLBACK_TAG = "v1.7.38"
+_BOOTSTRAP_FALLBACK_TAG = "v1.7.39"
 _BOOTSTRAP_FALLBACK_BASE = (
     f"https://github.com/Diseant/nfsu2_kodi/releases/download/{_BOOTSTRAP_FALLBACK_TAG}"
 )

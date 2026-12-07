@@ -27,7 +27,10 @@ def _install_stubs(addon_path: str) -> None:
         return
 
     def _log(msg, level=0):
-        print(msg, flush=True)
+        try:
+            print(msg, flush=True)
+        except Exception:
+            pass
 
     xbmc = types.ModuleType("xbmc")
     # Mirror Kodi log levels (values are opaque to us; only presence matters)
@@ -37,11 +40,15 @@ def _install_stubs(addon_path: str) -> None:
     xbmc.LOGERROR = 3
     xbmc.LOGFATAL = 4
     xbmc.LOGNONE = 5
-    xbmc.LOGNOTICE = xbmc.LOGINFO  # legacy alias
+    xbmc.LOGNOTICE = 1  # legacy alias
+    xbmc.LOGSEVERE = 3
     xbmc.log = _log
     xbmc.sleep = lambda ms: time.sleep(max(0.0, float(ms) / 1000.0))
     xbmc.executebuiltin = lambda *_a, **_k: None
     xbmc.getCondVisibility = lambda *_a, **_k: False
+    xbmc.getInfoLabel = lambda *_a, **_k: ""
+    xbmc.getLanguage = lambda *_a, **_k: "en"
+    xbmc.translatePath = lambda p: p  # legacy alias used by some addons
     sys.modules["xbmc"] = xbmc
 
     _settings_cache: dict = {}
@@ -186,6 +193,16 @@ def _install_stubs(addon_path: str) -> None:
     xbmcvfs.mkdir = os.mkdir
     xbmcvfs.mkdirs = lambda path: os.makedirs(path, exist_ok=True)
     sys.modules["xbmcvfs"] = xbmcvfs
+
+    # menu.py imports xbmcplugin at module level — keep worker imports safe
+    xbmcplugin = types.ModuleType("xbmcplugin")
+    xbmcplugin.endOfDirectory = lambda *_a, **_k: None
+    xbmcplugin.setResolvedUrl = lambda *_a, **_k: None
+    xbmcplugin.addDirectoryItem = lambda *_a, **_k: True
+    xbmcplugin.addDirectoryItems = lambda *_a, **_k: True
+    xbmcplugin.setContent = lambda *_a, **_k: None
+    xbmcplugin.setPluginCategory = lambda *_a, **_k: None
+    sys.modules["xbmcplugin"] = xbmcplugin
 
 
 def _write_last_error(addon_data_hint: str, text: str) -> None:
@@ -685,4 +702,24 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except SystemExit:
+        raise
+    except Exception as exc:
+        # Never die silently outside Kodi — surface into last_error for next menu open
+        import traceback
+
+        tb = traceback.format_exc()
+        print(tb, file=sys.stderr, flush=True)
+        hint = ""
+        try:
+            if len(sys.argv) >= 2:
+                hint = os.path.dirname(os.path.abspath(sys.argv[1]))
+        except Exception:
+            hint = ""
+        _write_last_error(
+            hint,
+            f"engine_worker crash: {type(exc).__name__}: {exc}\n{tb[-1200:]}",
+        )
+        raise SystemExit(1)

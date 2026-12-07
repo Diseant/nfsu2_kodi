@@ -231,7 +231,31 @@ def play_game(
             kiosk=True,
             mute_kodi=True,
         )
+        if not ok and msg:
+            # Append engine diagnostics so the dialog is actionable without SSH
+            try:
+                detail = engine.read_last_error(500)
+                logp = engine.engine_log_path()
+                if detail and detail not in msg:
+                    msg = f"{msg}\n\n---\n{detail}"
+                if logp:
+                    msg = f"{msg}\n\nLog: {logp}"
+            except Exception:
+                pass
         return ok, msg
+    except Exception as exc:
+        # Never leave Play as a silent failure / bare traceback in kodi.log only
+        xbmc.log(f"[nfsu2] play_game crashed: {exc}", xbmc.LOGERROR)
+        try:
+            from . import engine as engine_mod
+
+            engine_mod.clear_last_error()
+            path = os.path.join(engine_mod.engine_dir(), "last_error.txt")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(f"{type(exc).__name__}: {exc}\n")
+        except Exception:
+            pass
+        return False, f"{type(exc).__name__}: {exc}"
     finally:
         close_active_splash()
         if splash and splash is not _ACTIVE_SPLASH:

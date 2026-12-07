@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <addon id="plugin.program.nfsu2"
        name="Underground 2 Revived"
-       version="1.7.39"
+       version="1.7.40"
        provider-name="Diseant">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
   </requires>
   <extension point="xbmc.python.pluginsource" library="default.py">
-    <provides>executable game</provides>
+    <provides>executable</provides>
   </extension>
   <extension point="xbmc.addon.metadata">
     <summary lang="en_GB">Underground 2 Revived — universal nfsu2.xyz launcher</summary>

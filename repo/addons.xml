@@ -2,13 +2,13 @@
 <addons>
 <addon id="plugin.program.nfsu2"
        name="Underground 2 Revived"
-       version="1.7.39"
+       version="1.7.40"
        provider-name="Diseant">
   <requires>
     <import addon="xbmc.python" version="3.0.1"/>
   </requires>
   <extension point="xbmc.python.pluginsource" library="default.py">
-    <provides>executable game</provides>
+    <provides>executable</provides>
   </extension>
   <extension point="xbmc.addon.metadata">
     <summary lang="en_GB">Underground 2 Revived — universal nfsu2.xyz launcher</summary>
@@ -30,22 +30,20 @@
 </addon>
 <addon id="repository.diseant"
        name="Diseant Repository"
-       version="1.0.0"
+       version="1.0.1"
        provider-name="Diseant">
   <extension point="xbmc.addon.repository">
-    <!-- Universal remote repo: Underground 2 Revived + Diseant add-ons -->
-    <dir>
-      <!-- Indexed at release tag so Install-from-zip works before/without waiting on main merge -->
-      <info compressed="false">https://raw.githubusercontent.com/Diseant/nfsu2_kodi/v1.7.39/repo/addons.xml</info>
-      <checksum>https://raw.githubusercontent.com/Diseant/nfsu2_kodi/v1.7.39/repo/addons.xml.md5</checksum>
-      <datadir zip="true">https://github.com/Diseant/nfsu2_kodi/raw/v1.7.39/repo/</datadir>
+    <dir minversion="19.0.0">
+      <info compressed="false">https://raw.githubusercontent.com/Diseant/nfsu2_kodi/v1.7.40/repo/addons.xml</info>
+      <checksum>https://raw.githubusercontent.com/Diseant/nfsu2_kodi/v1.7.40/repo/addons.xml.md5</checksum>
+      <datadir zip="true">https://media.githubusercontent.com/media/Diseant/nfsu2_kodi/v1.7.40/repo/</datadir>
     </dir>
   </extension>
   <extension point="xbmc.addon.metadata">
     <summary lang="en_GB">Diseant Repository — Underground 2 Revived and more</summary>
     <summary lang="pl_PL">Diseant Repository — Underground 2 Revived i inne dodatki</summary>
-    <description lang="en_GB">Official Diseant remote repository for Kodi. Install Underground 2 Revived (plugin.program.nfsu2) and keep it updated from GitHub.</description>
-    <description lang="pl_PL">Oficjalne zdalne repozytorium Diseant dla Kodi. Instaluj Underground 2 Revived (plugin.program.nfsu2) i aktualizuj z GitHub.</description>
+    <description lang="en_GB">Official Diseant remote repository for Kodi. Install Underground 2 Revived (plugin.program.nfsu2) and keep it updated from GitHub Releases / LFS media hosting (no Git LFS pointer stubs).</description>
+    <description lang="pl_PL">Oficjalne zdalne repozytorium Diseant dla Kodi. Instaluj Underground 2 Revived (plugin.program.nfsu2) i aktualizuj z GitHub (media LFS — bez wskaźników Git LFS).</description>
     <disclaimer lang="en_GB">Fan projects. Not affiliated with Electronic Arts or Team Kodi.</disclaimer>
     <disclaimer lang="pl_PL">Projekty fanowskie. Niepowiązane z Electronic Arts ani Team Kodi.</disclaimer>
     <platform>all</platform>
