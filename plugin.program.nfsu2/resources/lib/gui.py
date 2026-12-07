@@ -38,7 +38,7 @@ ANGLE_OPTS = ["auto", "vulkan", "gl", "swiftshader"]
 DEADZONE_OPTS = ["0.08", "0.10", "0.12", "0.14", "0.16", "0.20", "0.25"]
 PAD_PRESETS = ["standard", "nintendo", "swap_ab"]
 SOFT_RES_OPTS = ["800x450", "960x540", "1024x576", "1280x720"]
-QUALITY_OPTS = ["auto", "desktop", "soft", "potato"]
+QUALITY_OPTS = ["auto", "desktop", "intel_hd", "soft", "potato"]
 BOOL_OPTS = ["on", "off"]
 
 # (section_id, string_id, fallback, icon)
@@ -265,6 +265,11 @@ class MainWindow(xbmcgui.WindowXML):
                         _L(30199, "OK = download CFT"),
                         "install_runtime",
                     ),
+                    (
+                        _L(30270, "Show last game error"),
+                        _L(30271, "engine.log / last_error"),
+                        "show_last_error",
+                    ),
                     (_L(30145, "CDP port"), ADDON.getSetting("cdp_port") or "9222", "cdp_port"),
                 ]
             )
@@ -442,6 +447,9 @@ class MainWindow(xbmcgui.WindowXML):
         if action == "install_runtime":
             self._install_runtime()
             return
+        if action == "show_last_error":
+            self._show_last_error()
+            return
         if action == "desktop_angle":
             self._cycle_addon("desktop_angle", ANGLE_OPTS)
             return
@@ -595,6 +603,27 @@ class MainWindow(xbmcgui.WindowXML):
         _safe_set("roam_name", value.strip())
         get_profile().set("roam_name", value.strip())
         self._fill_section(self.section, preserve_focus=True)
+
+    def _show_last_error(self) -> None:
+        """Surface engine/last_error + path to engine.log (no SSH needed)."""
+        from . import engine as engine_mod
+
+        dialog = xbmcgui.Dialog()
+        err = (engine_mod.read_last_error(1800) or "").strip()
+        log_path = engine_mod.engine_log_path()
+        if not err:
+            dialog.ok(
+                _L(30270, "Show last game error"),
+                _L(
+                    30272,
+                    "No saved error yet.\nAfter a failed Play, open this again.\n\nLog:\n{0}",
+                ).replace("{0}", log_path),
+            )
+            return
+        dialog.ok(
+            _L(30270, "Show last game error"),
+            err[:900] + (f"\n\nLog: {log_path}" if log_path else ""),
+        )
 
     def _install_runtime(self) -> None:
         dialog = xbmcgui.Dialog()

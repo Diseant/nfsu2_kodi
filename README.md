@@ -2,7 +2,7 @@
 
 Universal Kodi launcher for the official **[nfsu2.xyz](https://nfsu2.xyz)** WebGPU client.
 
-The add-on downloads **Chrome for Testing** (CFT) into `addon_data/runtime`, covers the marketing lobby with a splash, then enters freeroam. On LibreELEC / CoreELEC Generic it uses a full-screen **DRM handoff** (not a browser window beside Kodi).
+The add-on downloads **Chrome for Testing** (CFT) into `addon_data/runtime`, covers the marketing lobby with a splash, then enters freeroam. On LibreELEC / CoreELEC Generic it uses a full-screen **DRM handoff** (not a browser window beside Kodi). On desktop Linux it **autodetects** GPU/OS (Intel HD → GL/OpenGLES WebGPU; Iris/AMD/NVIDIA → host Vulkan) and may prefer system Chrome when that path is healthier than CFT.
 
 | | |
 |---|---|
@@ -22,9 +22,9 @@ Polish docs (optional): [`docs/`](docs/) (install/usage still bilingual where no
 | | |
 |---|---|
 | Game source | Official **nfsu2.xyz** (WebGPU) |
-| Runtime | Chrome for Testing → `userdata/addon_data/plugin.program.nfsu2/runtime/` |
+| Runtime | Chrome for Testing → `userdata/addon_data/plugin.program.nfsu2/runtime/` (or validated system Chrome on desktop) |
 | LibreELEC / CoreELEC | Play = full-screen DRM: stop Kodi → **cage (GBM)** + WebGPU runtime → restore Kodi |
-| Desktop Linux | Chrome window / kiosk (X11 / Wayland) |
+| Desktop Linux | Chrome window / kiosk (X11 / Wayland), host Mesa Vulkan when available |
 | Windows / macOS | CFT under Kodi (no Linux DRM cage) |
 | UI | Plugin splash + Kodi menu (EN/PL) |
 
@@ -32,16 +32,15 @@ Polish docs (optional): [`docs/`](docs/) (install/usage still bilingual where no
 
 ## Quick start
 
-1. Install the zip in Kodi: `plugin.program.nfsu2-<version>.zip`  
-   (Add-ons → Install from zip file).
+1. Install `plugin.program.nfsu2-<version>.zip` from [Releases](https://github.com/Diseant/nfsu2_kodi/releases) (Add-ons → Install from zip file).
 2. Open **Underground 2 Revived**.
 3. Optionally set a **Cloud seed** (Cloud tab / settings).
 4. Choose **Play**.
 
 On first Play the add-on:
 
-- downloads **Chrome for Testing** for the host architecture,
-- on LE/CE unpacks **gbm-compat (cage)**, **chrome-deps**, and **vulkan-radeon** bootstrap archives,
+- downloads **Chrome for Testing** for the host architecture (or uses a validated system Chrome/Chromium on desktop),
+- on LE/CE unpacks **gbm-compat (cage)**, **chrome-deps** (incl. libbz2), and optional **vulkan-radeon** (AMD only),
 - stores profile / seed / quality under `userdata/addon_data/plugin.program.nfsu2/`.
 
 Details: [docs/INSTALL.md](docs/INSTALL.md) · [docs/USAGE.md](docs/USAGE.md)
@@ -54,7 +53,7 @@ Details: [docs/INSTALL.md](docs/INSTALL.md) · [docs/USAGE.md](docs/USAGE.md)
 |----------|--------|
 | **LibreELEC Generic** (x86_64) | Primary target — full-screen DRM + WebGPU |
 | **CoreELEC** (GPU/WebGPU + cage) | Same LE-style path |
-| **Desktop Linux** (X11/Wayland) | Chrome window / kiosk |
+| **Desktop Linux** (X11/Wayland) | Chrome window / kiosk — Intel/AMD/NVIDIA host Vulkan |
 | **Chromebook / soft GPU** | “Potato” profile (SwiftShader / lower quality) — see limitations |
 | **Windows / macOS Kodi** | CFT bootstrap; no Linux DRM cage |
 
@@ -93,8 +92,8 @@ Large archives under `plugin.program.nfsu2/resources/bin/` are stored with **[Gi
 | Archive | Role |
 |---------|------|
 | `gbm-compat-x86_64.tar.gz` | cage / wlroots stack for LE GBM |
-| `chrome-deps-x86_64.tar.gz` | extra libs for CFT on LE |
-| `vulkan-radeon-x86_64.tar.gz` | Mesa RADV ICD (LE has none stock) |
+| `chrome-deps-x86_64.tar.gz` | extra libs for CFT on LE (NSS/GTK/X11 + libbz2.so.1/.1.0) |
+| `vulkan-radeon-x86_64.tar.gz` | Mesa RADV ICD for LE AMD GPUs (skipped on Intel/NVIDIA/desktop) |
 
 ```bash
 git lfs install
@@ -107,7 +106,7 @@ Packaging an installable Kodi zip (embeds real tarballs, not LFS pointers):
 
 ```bash
 ./scripts/pack_zip.sh            # version from addon.xml
-./scripts/pack_zip.sh 1.7.38     # force name version
+./scripts/pack_zip.sh 1.7.46     # force name version
 ```
 
 ---

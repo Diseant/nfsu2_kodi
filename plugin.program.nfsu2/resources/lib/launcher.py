@@ -214,7 +214,8 @@ def launch_site_inplace(
     try:
         with _KodiAudioGuard(mute_kodi):
             _splash(_localize(30184, "Ensuring Chrome for Testing…"))
-            # Prefer validated CFT; never keep broken system /usr/bin/chromium
+            # Desktop: prefer validated system Chrome (host Mesa/Vulkan). Else CFT.
+            # Never keep broken system chromium — validate_runtime gates it.
             try:
                 use_backend = ""
                 cfg = runtime.configured_runtime()
@@ -232,6 +233,7 @@ def launch_site_inplace(
                     and backend
                     and os.path.isfile(backend)
                     and runtime.is_bundled_cft(backend)
+                    and not runtime.allow_system_runtime()
                 ):
                     ok_b, why_b = runtime.validate_runtime(backend)
                     if ok_b:
@@ -242,13 +244,14 @@ def launch_site_inplace(
                             xbmc.LOGWARNING,
                         )
                 if not use_backend:
-                    # resolve → cached CFT or download; skips broken system chromium
+                    # resolve → system Chrome (desktop) / cached CFT / download
                     use_backend = runtime.ensure_runtime(force_download=False)
-                # Auto-picked system chromium (not user setting) → force private CFT
+                # Refuse broken auto-picked system chromium; keep healthy system Chrome.
                 if (
                     use_backend
                     and not runtime.is_bundled_cft(use_backend)
                     and use_backend != cfg
+                    and not runtime.allow_system_runtime()
                 ):
                     xbmc.log(
                         f"[nfsu2-engine] refusing system backend {use_backend}, forcing CFT",
@@ -265,8 +268,21 @@ def launch_site_inplace(
 
             _splash(_localize(30188, "Starting Chrome / WebGPU…"))
 
-            # Chromebook / weak GPU → SwiftShader first; else vulkan → gl → soft
+            # Autodetect: Intel HD → GL/OpenGLES; Iris/AMD/NVIDIA → Vulkan; Chromebook → soft
+            try:
+                host_prof = runtime.log_host_profile()
+            except Exception:
+                host_prof = None
             angle_mode = runtime.preferred_angle()
+            xbmc.log(
+                f"[nfsu2-engine] WebGPU angle={angle_mode} "
+                f"profile={getattr(host_prof, 'name', '-')} "
+                f"vk={runtime.has_usable_vulkan()} "
+                f"host_icd={runtime.preferred_host_vulkan_icd() or '-'} "
+                f"system_chrome={runtime.allow_system_runtime()} "
+                f"chromebook={runtime.is_chromebook()} drm={runtime.has_drm_gpu()}",
+                xbmc.LOGINFO,
+            )
             if runtime.is_chromebook() or runtime.needs_software_gpu():
                 xbmc.log(
                     f"[nfsu2-engine] soft GPU path chromebook={runtime.is_chromebook()} "
@@ -373,12 +389,23 @@ def launch_site_inplace(
                         return False, f"{fail}\n\nCFT retry failed:\n{exc}"
                     proc, fail = _start_and_check(args, angle_mode)
 
-                # 2) Fallback chain: vulkan → gl → swiftshader (Chromebook / Dell soft)
+                # 2) Fallback chain: vulkan → gl; SwiftShader only on soft hosts.
+                # Intel HD already starts on gl — do not bounce to vulkan.
                 chain = []
+                desktop_hw_boot = (
+                    runtime.is_desktop_host()
+                    and not runtime.is_chromebook()
+                    and not runtime.needs_software_gpu()
+                )
+                intel_hd_boot = False
+                try:
+                    intel_hd_boot = runtime.is_intel_hd_class()
+                except Exception:
+                    intel_hd_boot = False
                 if angle_mode == "vulkan":
-                    chain = ["gl", "swiftshader"]
+                    chain = ["gl"] if desktop_hw_boot else ["gl", "swiftshader"]
                 elif angle_mode == "gl":
-                    chain = ["swiftshader"]
+                    chain = [] if (desktop_hw_boot or intel_hd_boot) else ["swiftshader"]
                 elif angle_mode == "swiftshader":
                     chain = ["gl"]  # last resort if soft ICD missing
                 for next_angle in chain:
@@ -411,9 +438,15 @@ def launch_site_inplace(
                         )
                     return False, fail + hint
 
-            # Verify WebGPU/SwiftShader before inject — surface clear errors on Chromebook
+            # Verify WebGPU before inject. Desktop DRM hosts never fall through
+            # to SwiftShader (unplayable on Intel HD / desktop GPUs).
             _splash(_localize(30193, "Checking WebGPU…"))
             gpu_info = ""
+            desktop_hw = (
+                runtime.is_desktop_host()
+                and not runtime.is_chromebook()
+                and not runtime.needs_software_gpu()
+            )
             try:
                 time.sleep(1.2)
                 gpu_info = cdp.probe_gpu(port, timeout=18.0)
@@ -426,24 +459,44 @@ def launch_site_inplace(
                 runtime.is_chromebook()
                 or runtime.needs_software_gpu()
                 or angle_mode == "swiftshader"
-            )
+            ) and not desktop_hw
+
+            def _probe_json(info: str) -> dict:
+                if not info or info.startswith("gpu-probe-failed"):
+                    return {}
+                try:
+                    import json as _json
+
+                    g = _json.loads(info) if info.lstrip().startswith("{") else {}
+                    return g if isinstance(g, dict) else {}
+                except Exception:
+                    return {}
+
+            def _is_swiftshader_probe(info: str) -> bool:
+                g = _probe_json(info)
+                if g.get("swiftshader") is True:
+                    return True
+                low = (info or "").lower()
+                return any(
+                    s in low
+                    for s in ("swiftshader", "llvmpipe", "softpipe", "microsoft basic render")
+                )
 
             def _adapter_ok(info: str) -> bool:
                 """True only when requestAdapter succeeded (None/false = fail)."""
                 if not info or info.startswith("gpu-probe-failed"):
                     return False
-                try:
-                    import json as _json
-
-                    g = _json.loads(info) if info.lstrip().startswith("{") else {}
-                except Exception:
-                    g = {}
-                if isinstance(g, dict) and g:
+                g = _probe_json(info)
+                if g:
                     if g.get("webgpu") is False:
                         return False
-                    # adapter must be explicitly True — null/false both mean Not ready
+                    # Soft renderer on desktop = not OK (unplayable freeroam)
+                    if desktop_hw and g.get("swiftshader") is True:
+                        return False
                     return g.get("adapter") is True
                 low = info.lower()
+                if desktop_hw and _is_swiftshader_probe(info):
+                    return False
                 if '"adapter": true' in low or '"adapter":true' in low:
                     return True
                 if '"adapter": false' in low or '"adapter":false' in low or '"webgpu": false' in low:
@@ -451,9 +504,34 @@ def launch_site_inplace(
                 return False
 
             adapter_ok = _adapter_ok(gpu_info)
+            # Desktop: probe flake / blank-boot race → continue on hardware path.
+            # Do NOT kill a healthy Vulkan session just because CDP timed out early.
+            if desktop_hw and not adapter_ok and not _is_swiftshader_probe(gpu_info):
+                if gpu_info.startswith("gpu-probe-failed") or not _probe_json(gpu_info):
+                    xbmc.log(
+                        "[nfsu2-engine] desktop WebGPU probe inconclusive — "
+                        "continuing on host GPU (no SwiftShader fallback)",
+                        xbmc.LOGWARNING,
+                    )
+                    adapter_ok = True
 
             def _gpu_fail_pl(info: str, mode: str) -> str:
                 icd = runtime.swiftshader_icd_path(backend) or "(brak — zainstaluj runtime)"
+                if desktop_hw:
+                    try:
+                        prof_name = runtime.detect_host_profile().name
+                    except Exception:
+                        prof_name = "-"
+                    host = runtime.preferred_host_vulkan_icd() or "(none)"
+                    return (
+                        "WebGPU unavailable on this desktop GPU.\n\n"
+                        "Autodetect will not fall back to SwiftShader. Check:\n"
+                        "1. Install google-chrome/chromium (Intel HD uses GL/OpenGLES)\n"
+                        "2. Leave «Desktop ANGLE» on auto\n"
+                        "3. Runtime → Install / update game runtime\n\n"
+                        f"Profile: {prof_name}\nANGLE: {mode}\nHost ICD: {host}\n"
+                        f"Probe: {(info or '')[:240]}"
+                    )
                 return (
                     "Gra nie wystartuje na tym Chromebooku: brak WebGPU (Graphics / Not ready).\n\n"
                     "Strona nfsu2.xyz blokuje Play, gdy Chrome nie ma adaptera GPU "
@@ -466,32 +544,48 @@ def launch_site_inplace(
                     f"Probe: {(info or '')[:240]}"
                 )
 
-            # Hardware path without adapter → soft retry with use-webgpu-adapter=swiftshader
+            # Hardware path without adapter → retry GL only; SwiftShader only on soft hosts.
             if not adapter_ok and angle_mode != "swiftshader":
-                xbmc.log(
-                    f"[nfsu2-engine] WebGPU adapter missing on {angle_mode} — soft retry",
-                    xbmc.LOGWARNING,
-                )
-                try:
-                    proc.terminate()
-                    time.sleep(0.8)
-                except Exception:
-                    pass
-                angle_mode = "swiftshader"
-                args = runtime.build_launch_args(
-                    backend, url, port=port, kiosk=kiosk, ozone=ozone, angle=angle_mode
-                )
-                proc, fail = _start_and_check(args, angle_mode)
-                if fail:
-                    return False, fail + "\n\n" + _gpu_fail_pl(fail, angle_mode)
-                try:
-                    time.sleep(1.4)
-                    gpu_info = cdp.probe_gpu(port, timeout=20.0)
-                    xbmc.log(f"[nfsu2-engine] soft WebGPU probe: {gpu_info[:500]}", xbmc.LOGINFO)
-                except Exception as exc:
-                    gpu_info = f"gpu-probe-failed:{exc}"
-                    xbmc.log(f"[nfsu2-engine] soft probe: {exc}", xbmc.LOGWARNING)
-                adapter_ok = _adapter_ok(gpu_info)
+                force_chain = []
+                if angle_mode == "vulkan":
+                    force_chain = ["gl"] if desktop_hw else ["gl", "swiftshader"]
+                elif angle_mode == "gl":
+                    force_chain = [] if desktop_hw else ["swiftshader"]
+                for next_angle in force_chain:
+                    xbmc.log(
+                        f"[nfsu2-engine] WebGPU adapter missing on {angle_mode} — "
+                        f"force retry ANGLE={next_angle}",
+                        xbmc.LOGWARNING,
+                    )
+                    try:
+                        proc.terminate()
+                        time.sleep(0.8)
+                    except Exception:
+                        pass
+                    angle_mode = next_angle
+                    args = runtime.build_launch_args(
+                        backend, url, port=port, kiosk=kiosk, ozone=ozone, angle=angle_mode
+                    )
+                    proc, fail = _start_and_check(args, angle_mode)
+                    if fail:
+                        if next_angle == force_chain[-1]:
+                            return False, fail + "\n\n" + _gpu_fail_pl(fail, angle_mode)
+                        continue
+                    try:
+                        time.sleep(1.4)
+                        gpu_info = cdp.probe_gpu(port, timeout=20.0)
+                        xbmc.log(
+                            f"[nfsu2-engine] force WebGPU probe ({angle_mode}): {gpu_info[:500]}",
+                            xbmc.LOGINFO,
+                        )
+                    except Exception as exc:
+                        gpu_info = f"gpu-probe-failed:{exc}"
+                        xbmc.log(f"[nfsu2-engine] force probe: {exc}", xbmc.LOGWARNING)
+                    adapter_ok = _adapter_ok(gpu_info)
+                    if desktop_hw and not adapter_ok and not _is_swiftshader_probe(gpu_info):
+                        adapter_ok = True
+                    if adapter_ok:
+                        break
 
             # Soft/Chromebook still no adapter → clear Polish error, never open lobby
             if not adapter_ok and soft_needed:
@@ -501,8 +595,15 @@ def launch_site_inplace(
                     pass
                 return False, _gpu_fail_pl(gpu_info, angle_mode)
 
+            if not adapter_ok and desktop_hw:
+                try:
+                    proc.terminate()
+                except Exception:
+                    pass
+                return False, _gpu_fail_pl(gpu_info, angle_mode)
+
             if not adapter_ok:
-                # Last soft attempt even when not flagged chromebook
+                # Chromebook / no-DRM only — never on Fedora desktop Intel
                 xbmc.log(
                     "[nfsu2-engine] adapter still missing — final swiftshader attempt",
                     xbmc.LOGWARNING,
@@ -551,6 +652,7 @@ def launch_site_inplace(
             boot_limit = 75.0 if soft_host else 140.0
             boot_deadline = time.time() + boot_limit
             playing = False
+            _cover_tick = 0
 
             while True:
                 code = proc.poll()
@@ -577,39 +679,27 @@ def launch_site_inplace(
                     )
                     _kill_chrome("boot-watchdog")
                     break
-                # Soft hosts: rare cover top-ups only — CDP every 0.45s stalls the main thread
-                # and makes freeroam feel like ~1 FPS despite a high FPS counter in menus.
-                if soft_host:
-                    if int(time.time()) % 4 == 0:
-                        try:
-                            sess = cdp.CDPSession(port=port)
-                            try:
-                                sess.connect(timeout=1.5)
-                                sess.evaluate(
-                                    "try{if(window.__nfsu2NukeSiteChrome)window.__nfsu2NukeSiteChrome();}catch(e){};'w'",
-                                    await_promise=False,
-                                    timeout=0.8,
-                                )
-                            finally:
-                                sess.close()
-                        except Exception:
-                            pass
-                    time.sleep(1.2)
-                else:
+                # Cover top-ups: NEVER re-evaluate full _early_hide_js every tick —
+                # CSS remount storms drop desktop freeroam to ~1 FPS. Light nuke only.
+                _cover_tick += 1
+                if _cover_tick == 1 or _cover_tick % 5 == 0:
                     try:
                         sess = cdp.CDPSession(port=port)
                         try:
-                            sess.connect(timeout=2.0)
+                            sess.connect(timeout=1.5)
                             sess.evaluate(
-                                cdp._early_hide_js() + "; 'w'",
+                                "try{if(window.__nfsu2NukeSiteChrome)window.__nfsu2NukeSiteChrome();"
+                                "else if(window.__nfsu2CoverUntilGame){"
+                                "document.documentElement.classList.add('nfsu2-gameonly','nfsu2-cover');}"
+                                "}catch(e){};'w'",
                                 await_promise=False,
-                                timeout=1.2,
+                                timeout=0.8,
                             )
                         finally:
                             sess.close()
                     except Exception:
                         pass
-                    time.sleep(0.6)
+                time.sleep(1.4 if soft_host else 1.0)
 
             if inject_error and not playing:
                 err = inject_error[0][:700]

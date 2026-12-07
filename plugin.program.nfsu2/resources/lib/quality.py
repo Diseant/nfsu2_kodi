@@ -16,7 +16,7 @@ import xbmcaddon
 ADDON = xbmcaddon.Addon()
 
 # User-facing profile ids (Runtime menu cycle)
-PROFILE_IDS = ["auto", "desktop", "soft", "potato"]
+PROFILE_IDS = ["auto", "desktop", "intel_hd", "soft", "potato"]
 
 # Baseline graphics / A-V keys applied for soft devices (plugin overlay → site ini).
 # snow is ALWAYS off here — user must opt in via Grafika.
@@ -43,6 +43,23 @@ _POTATO_BASE: Dict[str, str] = {
     "max_pixels": "0.45",
     "pixelated_textures": "on",
     "other_headlights": "off",
+}
+
+# Intel HD Gen7–9 — last-resort 720p scale; still hardware GL WebGPU (not SwiftShader).
+_INTEL_HD_BASE: Dict[str, str] = {
+    "fps": "30",
+    "resolution": "1280x720",
+    "native_resolution": "off",
+    "fullscreen": "on",
+    "sun_shadows": "off",
+    "fsaa": "off",
+    "anisotropic": "off",
+    "hq_vinyls": "off",
+    "snow": "off",
+    "max_pixels": "0.75",
+    "road_textures": "off",
+    "ui_textures": "original",
+    "fov_scale": "1",
 }
 
 _DESKTOP_SAFE: Dict[str, str] = {
@@ -73,17 +90,29 @@ def profile_setting() -> str:
 
 
 def detect_device_class() -> str:
-    """Return soft | potato | desktop based on host capability."""
+    """Return soft | potato | intel_hd | desktop based on host autodetection."""
     try:
         from . import runtime as runtime_mod
 
+        try:
+            prof = runtime_mod.detect_host_profile()
+            q = (prof.quality_class or "").strip().lower()
+            if q in ("potato", "soft", "intel_hd", "desktop"):
+                return q
+            if prof.name in ("intel_hd", "libreelec_intel_hd"):
+                return "intel_hd"
+            if prof.name in ("chromebook", "soft"):
+                return "potato" if prof.name == "chromebook" else "soft"
+        except Exception:
+            pass
         chromebook = runtime_mod.is_chromebook()
         soft = chromebook or runtime_mod.needs_software_gpu()
         if chromebook:
-            # Dell Chromebook MX / Crostini: default to potato (most reliable)
             return "potato"
         if soft:
             return "soft"
+        if runtime_mod.is_intel_hd_class():
+            return "intel_hd"
     except Exception as exc:
         xbmc.log(f"[nfsu2] quality detect: {exc}", xbmc.LOGDEBUG)
     return "desktop"
@@ -103,6 +132,7 @@ def profile_label(pid: str) -> str:
     labels = {
         "auto": "Auto",
         "desktop": "Desktop",
+        "intel_hd": "Intel HD (1280×720 / 30fps)",
         "soft": "Soft (960×540 / 24fps)",
         "potato": "Potato (800×450 / 20fps)",
     }
@@ -114,6 +144,8 @@ def baseline_for(profile: str) -> Dict[str, str]:
         return dict(_POTATO_BASE)
     if profile == "soft":
         return dict(_SOFT_BASE)
+    if profile == "intel_hd":
+        return dict(_INTEL_HD_BASE)
     if profile == "desktop":
         return dict(_DESKTOP_SAFE)
     return dict(_SOFT_BASE)
@@ -124,6 +156,8 @@ def soft_render_scale_for(profile: str) -> str:
         return "800x450"
     if profile == "soft":
         return "960x540"
+    if profile == "intel_hd":
+        return "1280x720"
     return (ADDON.getSetting("soft_render_scale") or "1280x720").strip() or "1280x720"
 
 
@@ -206,12 +240,12 @@ def apply_quality_profile(
     scale = soft_render_scale_for(resolved)
     fps = base.get("fps") or ("24" if resolved != "desktop" else "")
     if persist_addon:
-        if resolved in ("soft", "potato") or profile_setting() == "auto":
+        if resolved in ("soft", "potato", "intel_hd") or profile_setting() == "auto":
             if not (ADDON.getSetting("fps_pref") or "").strip() or profile_setting() == "auto":
                 if fps:
                     _safe_set("fps_pref", fps)
-            # Always drive window scale from profile when soft/potato/auto
-            if resolved in ("soft", "potato") or profile_setting() == "auto":
+            # Drive window scale from profile when soft/potato/intel_hd/auto
+            if resolved in ("soft", "potato", "intel_hd") or profile_setting() == "auto":
                 _safe_set("soft_render_scale", scale)
         if profile_setting() == "auto":
             # Remember last resolved for UI (keep setting as auto)
