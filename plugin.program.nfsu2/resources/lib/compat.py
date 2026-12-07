@@ -252,6 +252,8 @@ def prepare_env(
 
     env.pop("DISPLAY", None)
     env.pop("WAYLAND_DISPLAY", None)
+    env.setdefault("WLR_NO_HARDWARE_CURSORS", "1")
+    env.setdefault("XCURSOR_SIZE", "1")
     env["HOME"] = env.get("HOME") or (
         "/storage" if os.path.isdir("/storage") else os.path.expanduser("~")
     )
@@ -347,6 +349,8 @@ export LD_LIBRARY_PATH={q(ld)}
 export WLR_RENDERER={q(wlr)}
 export WLR_LIBINPUT_NO_DEVICES=0
 export LIBSEAT_BACKEND={q(seat)}
+export WLR_NO_HARDWARE_CURSORS=1
+export XCURSOR_SIZE=1
 unset DISPLAY
 unset WAYLAND_DISPLAY
 

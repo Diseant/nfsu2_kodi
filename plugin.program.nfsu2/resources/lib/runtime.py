@@ -85,7 +85,7 @@ def boot_blank_html_path() -> str:
     )
     # 16:9-safe centered loader — logo keeps aspect (object-fit:contain), never stretched.
     html = f"""<!DOCTYPE html>
-<html lang="en" style="background:#000;cursor:none"><head>
+<html lang="en" style="background:#000;cursor:none;overflow:hidden"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark only">
@@ -93,10 +93,13 @@ def boot_blank_html_path() -> str:
 <title>Underground 2 Revived</title>
 <style>
 html,body{{margin:0;padding:0;background:#000!important;color:#c4c4c4;cursor:none!important;
-  overflow:hidden!important;height:100%;width:100%;
+  overflow:hidden!important;height:100%;width:100%;overscroll-behavior:none!important;
+  scrollbar-width:none!important;-ms-overflow-style:none!important;
   font-family:"Helvetica Neue",Helvetica,Arial,sans-serif}}
+html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{{display:none!important;width:0!important;height:0!important}}
+html,body,*,*::before,*::after{{cursor:none!important}}
 #splash{{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
-  background:#000!important;cursor:none!important}}
+  background:#000!important;cursor:none!important;overflow:hidden!important;z-index:2147483646}}
 #inner{{display:flex;flex-direction:column;align-items:center;justify-content:center;
   width:min(90vw,720px);max-height:90vh;padding:24px;box-sizing:border-box}}
 #logo{{display:block;width:auto;height:auto;max-width:min(42vw,420px);max-height:min(28vh,220px);
@@ -110,10 +113,10 @@ html,body{{margin:0;padding:0;background:#000!important;color:#c4c4c4;cursor:non
 @keyframes pulse{{0%,100%{{opacity:.35}}50%{{opacity:1}}}}
 </style>
 <script>
-try{{document.documentElement.style.cssText='background:#000!important;cursor:none!important';}}catch(e){{}}
+try{{document.documentElement.style.cssText='background:#000!important;cursor:none!important;overflow:hidden!important';}}catch(e){{}}
 </script>
 </head>
-<body style="background:#000;cursor:none">
+<body style="background:#000;cursor:none;overflow:hidden">
 <div id="splash"><div id="inner">{img}<div id="tag">nfsu2.xyz</div><div id="loading"><span>Loading</span></div></div></div>
 </body></html>
 """
@@ -123,6 +126,22 @@ try{{document.documentElement.style.cssText='background:#000!important;cursor:no
     except OSError as exc:
         xbmc.log(f"[nfsu2] boot html write failed: {exc}", xbmc.LOGWARNING)
     return path
+
+
+def _x11_env() -> dict:
+    """DISPLAY-aware env for cursor helpers (desktop / Chromebook Sommelier)."""
+    env = os.environ.copy()
+    if not env.get("DISPLAY") and os.path.isdir("/tmp/.X11-unix"):
+        try:
+            for name in sorted(os.listdir("/tmp/.X11-unix")):
+                if name.startswith("X"):
+                    env["DISPLAY"] = f":{name[1:]}"
+                    break
+        except OSError:
+            pass
+    # Tiny blank cursor theme fallback when CSS cursor:none is late
+    env.setdefault("XCURSOR_SIZE", "1")
+    return env
 
 
 def hide_system_cursor_x11() -> None:
@@ -147,27 +166,55 @@ def hide_system_cursor_x11() -> None:
     except OSError as exc:
         xbmc.log(f"[nfsu2] blank cursor write: {exc}", xbmc.LOGWARNING)
         return
-    env = os.environ.copy()
-    if not env.get("DISPLAY") and os.path.isdir("/tmp/.X11-unix"):
-        try:
-            for name in sorted(os.listdir("/tmp/.X11-unix")):
-                if name.startswith("X"):
-                    env["DISPLAY"] = f":{name[1:]}"
-                    break
-        except OSError:
-            pass
+    env = _x11_env()
     if not env.get("DISPLAY"):
         return
-    try:
-        subprocess.Popen(
-            ["xsetroot", "-cursor", xbm, xbm],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            env=env,
-        )
-        xbmc.log("[nfsu2] X11 cursor blanked (xsetroot)", xbmc.LOGINFO)
-    except OSError as exc:
-        xbmc.log(f"[nfsu2] xsetroot cursor hide skipped: {exc}", xbmc.LOGDEBUG)
+    blanked = False
+    # Prefer empty bitmap; fall back to named "none"/invisible if the theme provides it
+    for args in (
+        ["xsetroot", "-cursor", xbm, xbm],
+        ["xsetroot", "-cursor_name", "none"],
+        ["xsetroot", "-cursor_name", "invisible"],
+    ):
+        if not shutil.which(args[0]):
+            continue
+        try:
+            subprocess.Popen(
+                args,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=env,
+            )
+            blanked = True
+            xbmc.log(f"[nfsu2] X11 cursor blanked ({' '.join(args[:2])})", xbmc.LOGINFO)
+            break
+        except OSError as exc:
+            xbmc.log(f"[nfsu2] cursor hide via {args[0]} skipped: {exc}", xbmc.LOGDEBUG)
+    # Keep pointer invisible even if the window manager restores the default later
+    if shutil.which("unclutter"):
+        try:
+            subprocess.Popen(
+                ["unclutter", "-idle", "0", "-root", "-noevents"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=env,
+                start_new_session=True,
+            )
+            blanked = True
+            xbmc.log("[nfsu2] X11 cursor hidden (unclutter)", xbmc.LOGINFO)
+        except OSError as exc:
+            xbmc.log(f"[nfsu2] unclutter cursor hide skipped: {exc}", xbmc.LOGDEBUG)
+    if not blanked:
+        xbmc.log("[nfsu2] X11 cursor hide: no xsetroot/unclutter available", xbmc.LOGDEBUG)
+
+
+def apply_cursor_hide_env(env: Optional[dict] = None) -> dict:
+    """Env tweaks so Chrome/X11/Wayland paint without a visible OS pointer."""
+    out = dict(env or os.environ)
+    out.setdefault("XCURSOR_SIZE", "1")
+    # Software cursor path is easier to blank via CSS on cage / Chromebook
+    out.setdefault("WLR_NO_HARDWARE_CURSORS", "1")
+    return out
 
 
 def boot_blank_url() -> str:
@@ -1406,6 +1453,7 @@ def start_chrome(args: list, env: Optional[dict] = None) -> subprocess.Popen:
         args = [args[0], "--ozone-platform=wayland"] + args[1:]
     # Hide OS pointer before kiosk paints (CSS cursor:none alone is late on Chromebook).
     try:
+        run_env = apply_cursor_hide_env(run_env)
         hide_system_cursor_x11()
     except Exception as cur_exc:
         xbmc.log(f"[nfsu2] cursor hide: {cur_exc}", xbmc.LOGDEBUG)

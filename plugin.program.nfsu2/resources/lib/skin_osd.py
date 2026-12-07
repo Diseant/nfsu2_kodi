@@ -257,8 +257,9 @@ def ug2_overlay_css() -> str:
     return (
         "#nfsu2-exit-modal{position:fixed!important;inset:0!important;z-index:2147483647!important;"
         "display:none;align-items:center!important;justify-content:center!important;"
-        "background:rgba(8,8,8,.78)!important;"
+        "background:rgba(8,8,8,.78)!important;cursor:none!important;"
         "font-family:'Helvetica Neue',Helvetica,Arial,sans-serif!important;pointer-events:auto!important;}"
+        "#nfsu2-exit-modal,#nfsu2-exit-modal *{cursor:none!important;}"
         "#nfsu2-exit-modal .nfsu2-ug2-panel{width:min(92vw,560px)!important;margin:24px!important;"
         "padding:36px 40px 32px!important;border-radius:2px!important;"
         "background:linear-gradient(180deg,rgba(40,40,40,.94),rgba(18,18,18,.97))!important;"

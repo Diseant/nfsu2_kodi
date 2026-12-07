@@ -299,6 +299,12 @@ def main() -> int:
         _write_last_error(engine_dir, bmsg)
         return 3
     env = bootstrap.apply_ld_path(env, addon_path, backend)
+    # Hide OS pointer on cage + desktop before first paint (CSS alone is late).
+    try:
+        env = runtime.apply_cursor_hide_env(env)
+        runtime.hide_system_cursor_x11()
+    except Exception as cur_exc:
+        print(f"[nfsu2-engine] cursor hide: {cur_exc}")
     # Pulse/ALSA: take Kodi's output device after DRM handoff freed the card
     try:
         from lib import audio as audio_mod  # type: ignore

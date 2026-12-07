@@ -419,9 +419,15 @@ _INJECT_JS = r"""
     st.textContent = `
       html.nfsu2-gameonly, html.nfsu2-gameonly body {
         background: #000 !important; margin: 0 !important; overflow: hidden !important;
-        cursor: none !important;
+        cursor: none !important; overscroll-behavior: none !important;
+        scrollbar-width: none !important; -ms-overflow-style: none !important;
       }
-      html.nfsu2-gameonly, html.nfsu2-gameonly * { cursor: none !important; }
+      html.nfsu2-gameonly::-webkit-scrollbar, html.nfsu2-gameonly body::-webkit-scrollbar,
+      html.nfsu2-gameonly *::-webkit-scrollbar {
+        display: none !important; width: 0 !important; height: 0 !important;
+      }
+      html.nfsu2-gameonly, html.nfsu2-gameonly *,
+      html.nfsu2-gameonly *::before, html.nfsu2-gameonly *::after { cursor: none !important; }
       html.nfsu2-gameonly canvas,
       html.nfsu2-gameonly #game,
       html.nfsu2-gameonly .game,
@@ -513,12 +519,15 @@ _INJECT_JS = r"""
         opacity: 0 !important; width: 240px !important; height: 80px !important;
       }
       html:not(.nfsu2-ingame) #nfsu2-blackout {
-        position: fixed !important; inset: 0 !important; background: #0d0d0d !important;
+        position: fixed !important; inset: 0 !important; background: #000 !important;
         z-index: 2147483645 !important; pointer-events: none !important;
-        opacity: 1 !important; display: block !important;
+        opacity: 1 !important; display: block !important; visibility: visible !important;
+        overflow: hidden !important; cursor: none !important;
       }
       html:not(.nfsu2-ingame) #nfsu2-splash {
-        visibility: visible !important; opacity: 1 !important; pointer-events: none !important;
+        position: fixed !important; inset: 0 !important; z-index: 2147483646 !important;
+        visibility: visible !important; opacity: 1 !important; pointer-events: all !important;
+        background: #000 !important; overflow: hidden !important; cursor: none !important;
       }
       #nfsu2-splash.nfsu2-fade { opacity: 0 !important; visibility: hidden !important; }
       /* Never cover freeroam / site menus with leftover splash or blackout */
@@ -1913,9 +1922,15 @@ def dismiss_chrome_noise(session: CDPSession) -> None:
                 if (!cs) {
                   cs = document.createElement('style');
                   cs.id = 'nfsu2-cursor-hide';
-                  cs.textContent = 'html,body,*{cursor:none!important;}';
-                  (document.head||document.documentElement).appendChild(cs);
+                  (document.documentElement||document.head).appendChild(cs);
                 }
+                cs.textContent = 'html,body{overflow:hidden!important;scrollbar-width:none!important;'
+                  + '-ms-overflow-style:none!important;cursor:none!important;}'
+                  + 'html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{'
+                  + 'display:none!important;width:0!important;height:0!important;}'
+                  + 'html,body,*,*::before,*::after{cursor:none!important;}';
+                try { document.documentElement.style.cursor = 'none'; } catch (e0) {}
+                try { if (document.body) document.body.style.cursor = 'none'; } catch (e1) {}
               } catch (eC) {}
               try {
                 document.querySelectorAll(
@@ -2010,12 +2025,19 @@ def _early_hide_js() -> str:
     var GAME_MENU_KEEP = '#settings,#sec-settings,#sec-home,#sec-online,#sec-graphics,#sec-game,'
       + '#sec-mods,#sec-controls,#pause,#menu,#map,#location,#confirm,dialog,[role="dialog"]';
     // Opaque splash on <html> covers lobby. Do NOT hide <body> — that zeros canvas.
-    var COVER_CSS = 'html,body{background:#000!important;margin:0!important;overflow:hidden!important;'
+    var COVER_CSS = 'html,body{background:#000!important;margin:0!important;padding:0!important;'
+      + 'overflow:hidden!important;height:100%!important;width:100%!important;'
+      + 'overscroll-behavior:none!important;scrollbar-width:none!important;-ms-overflow-style:none!important;'
       + 'cursor:none!important;}'
-      + 'html,body,*{cursor:none!important;}'
-      + 'html.nfsu2-cover,html.nfsu2-gameonly{background:#000!important;}'
-      + 'html.nfsu2-cover,html.nfsu2-cover *,html.nfsu2-ingame,html.nfsu2-ingame *,'
-      + 'html.nfsu2-gameonly,html.nfsu2-gameonly *{cursor:none!important;}'
+      + 'html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{'
+      + 'display:none!important;width:0!important;height:0!important;}'
+      + 'html,body,*,*::before,*::after{cursor:none!important;}'
+      + 'html.nfsu2-cover,html.nfsu2-gameonly{background:#000!important;overflow:hidden!important;'
+      + 'scrollbar-width:none!important;}'
+      + 'html.nfsu2-cover,html.nfsu2-cover *,html.nfsu2-cover *::before,html.nfsu2-cover *::after,'
+      + 'html.nfsu2-ingame,html.nfsu2-ingame *,html.nfsu2-ingame *::before,html.nfsu2-ingame *::after,'
+      + 'html.nfsu2-gameonly,html.nfsu2-gameonly *,html.nfsu2-gameonly *::before,html.nfsu2-gameonly *::after{'
+      + 'cursor:none!important;}'
       // While splash covers: hide lobby (not after .nfsu2-ingame)
       + 'html.nfsu2-cover:not(.nfsu2-ingame) #app,'
       + 'html.nfsu2-cover:not(.nfsu2-ingame) #page-nav,html.nfsu2-cover:not(.nfsu2-ingame) #cards,'
@@ -2033,13 +2055,15 @@ def _early_hide_js() -> str:
       + 'html.nfsu2-cover:not(.nfsu2-ingame) #vault,html.nfsu2-cover:not(.nfsu2-ingame) #login,'
       + 'html.nfsu2-cover:not(.nfsu2-ingame) #seed{'
       + 'visibility:hidden!important;opacity:0!important;pointer-events:none!important;}'
-      + 'html.nfsu2-cover:not(.nfsu2-ingame) #app{background:#000!important;}'
+      + 'html.nfsu2-cover:not(.nfsu2-ingame) #app{background:#000!important;overflow:hidden!important;}'
       + 'html.nfsu2-ingame #app{display:block!important;visibility:visible!important;opacity:1!important;'
-      + 'background:#000!important;position:fixed!important;inset:0!important;z-index:2!important;}'
+      + 'background:#000!important;position:fixed!important;inset:0!important;z-index:2!important;'
+      + 'overflow:hidden!important;scrollbar-width:none!important;}'
       // Canvas UNDER #app — z-index:2 on canvas buried pause/location menus
       + 'html.nfsu2-ingame canvas,html.nfsu2-ingame #game,html.nfsu2-ingame .game,html.nfsu2-ingame [data-game]{'
       + 'opacity:1!important;visibility:visible!important;position:fixed!important;inset:0!important;'
-      + 'width:100vw!important;height:100vh!important;z-index:0!important;display:block!important;background:#000!important;}'
+      + 'width:100vw!important;height:100vh!important;z-index:0!important;display:block!important;'
+      + 'background:#000!important;cursor:none!important;}'
       + 'html.nfsu2-ingame.nfsu2-menu-open canvas,html.nfsu2-ingame.nfsu2-menu-open #game,'
       + 'html.nfsu2-ingame.nfsu2-menu-open .game,html.nfsu2-ingame.nfsu2-menu-open [data-game]{'
       + 'pointer-events:none!important;}'
@@ -2059,18 +2083,21 @@ def _early_hide_js() -> str:
       + 'html.nfsu2-ingame #menu,html.nfsu2-ingame #map,html.nfsu2-ingame #location,html.nfsu2-ingame #confirm,'
       + 'html.nfsu2-ingame dialog,html.nfsu2-ingame [role="dialog"]{'
       + 'display:revert!important;visibility:visible!important;opacity:1!important;'
-      + 'pointer-events:auto!important;z-index:100!important;}'
+      + 'pointer-events:auto!important;z-index:100!important;cursor:none!important;}'
       + 'html.nfsu2-ingame #settings *,html.nfsu2-ingame dialog *,html.nfsu2-ingame [role="dialog"] *,'
       + 'html.nfsu2-ingame #confirm *,html.nfsu2-ingame #pause *,html.nfsu2-ingame #map *,'
       + 'html.nfsu2-ingame #location *,html.nfsu2-ingame #menu *{'
-      + 'visibility:visible!important;opacity:1!important;pointer-events:auto!important;}'
-      + '#nfsu2-exit-modal,#nfsu2-hud{visibility:visible!important;opacity:1!important;pointer-events:auto!important;z-index:2147483647!important;}'
-      + 'html:not(.nfsu2-ingame) #nfsu2-blackout{position:fixed!important;inset:0!important;z-index:2147483645!important;display:block!important;'
-      + 'background:#000!important;opacity:1!important;visibility:visible!important;pointer-events:none!important;}'
-      + 'html:not(.nfsu2-ingame) #nfsu2-splash{position:fixed!important;inset:0!important;z-index:2147483646!important;display:flex!important;'
-      + 'align-items:center!important;justify-content:center!important;'
+      + 'visibility:visible!important;opacity:1!important;pointer-events:auto!important;cursor:none!important;}'
+      + '#nfsu2-exit-modal,#nfsu2-hud{visibility:visible!important;opacity:1!important;pointer-events:auto!important;'
+      + 'z-index:2147483647!important;cursor:none!important;}'
+      + 'html:not(.nfsu2-ingame) #nfsu2-blackout{position:fixed!important;inset:0!important;z-index:2147483645!important;'
+      + 'display:block!important;background:#000!important;opacity:1!important;visibility:visible!important;'
+      + 'pointer-events:none!important;overflow:hidden!important;cursor:none!important;}'
+      + 'html:not(.nfsu2-ingame) #nfsu2-splash{position:fixed!important;inset:0!important;z-index:2147483646!important;'
+      + 'display:flex!important;align-items:center!important;justify-content:center!important;'
       + 'background:#000!important;opacity:1!important;visibility:visible!important;pointer-events:all!important;'
-      + 'cursor:none!important;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif!important;'
+      + 'overflow:hidden!important;cursor:none!important;'
+      + 'font-family:"Helvetica Neue",Helvetica,Arial,sans-serif!important;'
       + 'transition:opacity .5s ease!important;}'
       + '#nfsu2-splash .nfsu2-splash-inner{display:flex!important;flex-direction:column!important;'
       + 'align-items:center!important;justify-content:center!important;width:min(90vw,720px)!important;'
@@ -2088,8 +2115,9 @@ def _early_hide_js() -> str:
       + '#nfsu2-splash .nfsu2-tag{margin-top:18px!important;color:#8a8a8a!important;font-size:13px!important;'
       + 'font-style:italic!important;letter-spacing:.08em!important;visibility:visible!important;}'
       + '@keyframes nfsu2pulse{0%,100%{opacity:.35}50%{opacity:1}}'
-      + '#nfsu2-exit-modal{z-index:2147483647!important;}'
+      + '#nfsu2-exit-modal{z-index:2147483647!important;cursor:none!important;}'
 
+    var COVER_CSS_VER = '1.7.41-overlay';
     var ensureCoverCss = function () {
       try {
         var st = document.getElementById('nfsu2-early-hide');
@@ -2098,9 +2126,10 @@ def _early_hide_js() -> str:
           st.id = 'nfsu2-early-hide';
           (document.documentElement || document).appendChild(st);
         }
-        if (st.getAttribute('data-css') !== '1.7.38') {
+        // Always refresh when version drifts — older inject left thinner CSS / scrollbars
+        if (st.getAttribute('data-css') !== COVER_CSS_VER || !st.textContent) {
           st.textContent = COVER_CSS;
-          st.setAttribute('data-css', '1.7.38');
+          st.setAttribute('data-css', COVER_CSS_VER);
         }
         // Keep style on <html> so body SPA swaps cannot remove it
         if (st.parentNode !== document.documentElement && document.documentElement) {
@@ -2115,9 +2144,13 @@ def _early_hide_js() -> str:
         var html = document.documentElement;
         if (!html) return;
         html.classList.add('nfsu2-gameonly', 'nfsu2-cover');
-        html.style.background = '#0d0d0d';
+        html.style.background = '#000';
+        html.style.overflow = 'hidden';
+        html.style.cursor = 'none';
         if (document.body) {
-          document.body.style.background = '#0d0d0d';
+          document.body.style.background = '#000';
+          document.body.style.overflow = 'hidden';
+          document.body.style.cursor = 'none';
         }
         ensureCoverCss();
         var mount = function (el) {
@@ -2133,14 +2166,17 @@ def _early_hide_js() -> str:
         var sp = document.getElementById('nfsu2-splash');
         if (sp && window.__nfsu2SplashReady) {
           mount(sp);
+          // Remount order: blackout under splash so no chrome peeks through gaps
+          try { if (bo.parentNode === html) html.appendChild(bo); } catch (eOrd0) {}
+          try { if (sp.parentNode === html) html.appendChild(sp); } catch (eOrd1) {}
           if (!window.__nfsu2RealGame && !window.__nfsu2SplashFading) {
             try { sp.classList.remove('nfsu2-fade'); } catch (eF) {}
             // Keep inline fallback styles — clearing cssText broke the loader when CSS lag
             sp.style.cssText = 'position:fixed;inset:0;z-index:2147483646;display:flex;'
               + 'align-items:center;justify-content:center;background:#000;opacity:1;visibility:visible;'
-              + 'pointer-events:all;cursor:none;font-family:Helvetica,Arial,sans-serif';
+              + 'pointer-events:all;cursor:none;overflow:hidden;font-family:Helvetica,Arial,sans-serif';
             bo.style.cssText = 'position:fixed;inset:0;z-index:2147483645;display:block;background:#000;'
-              + 'opacity:1;visibility:visible;pointer-events:none';
+              + 'opacity:1;visibility:visible;pointer-events:none;overflow:hidden;cursor:none';
             var ld = sp.querySelector('.nfsu2-loading');
             if (ld) ld.textContent = ld.textContent || 'Loading';
           }
@@ -2173,7 +2209,15 @@ def _early_hide_js() -> str:
           inner.appendChild(ld);
           sp.appendChild(inner);
         }
+        // Inline styles first — CSS sheet can lag a frame on soft GPU / SPA navigations
+        bo.style.cssText = 'position:fixed;inset:0;z-index:2147483645;display:block;background:#000;'
+          + 'opacity:1;visibility:visible;pointer-events:none;overflow:hidden;cursor:none';
+        sp.style.cssText = 'position:fixed;inset:0;z-index:2147483646;display:flex;'
+          + 'align-items:center;justify-content:center;background:#000;opacity:1;visibility:visible;'
+          + 'pointer-events:all;cursor:none;overflow:hidden;font-family:Helvetica,Arial,sans-serif';
         mount(sp);
+        try { if (bo.parentNode === html) html.appendChild(bo); } catch (eOrd2) {}
+        try { if (sp.parentNode === html) html.appendChild(sp); } catch (eOrd3) {}
         window.__nfsu2SplashReady = true;
       } catch (e) {}
     };
@@ -2271,7 +2315,9 @@ def _early_hide_js() -> str:
     window.__nfsu2LoggedIn = false;
     window.__nfsu2HoldVault = true; // until inject clears after vault
     window.__nfsu2CoverUntilGame = true; // NEVER uncover until freeroam — even after vault
-    document.documentElement.style.background = '#0d0d0d';
+    document.documentElement.style.background = '#000';
+    document.documentElement.style.overflow = 'hidden';
+    document.documentElement.style.cursor = 'none';
     document.documentElement.style.color = 'transparent';
     document.documentElement.classList.add('nfsu2-gameonly', 'nfsu2-cover');
     ensureCoverCss();
@@ -2472,9 +2518,16 @@ def _early_hide_js() -> str:
         if (window.__nfsu2SplashFading && window.__nfsu2RealGame) return;
         if (window.__nfsu2RealGame) return;
         document.documentElement.classList.add('nfsu2-gameonly', 'nfsu2-cover');
+        ensureCoverCss();
         ensureSplash();
         document.documentElement.style.background = '#000';
-        if (document.body) document.body.style.background = '#000';
+        document.documentElement.style.overflow = 'hidden';
+        document.documentElement.style.cursor = 'none';
+        if (document.body) {
+          document.body.style.background = '#000';
+          document.body.style.overflow = 'hidden';
+          document.body.style.cursor = 'none';
+        }
         try { if (window.__nfsu2NukeSiteChrome) window.__nfsu2NukeSiteChrome(); } catch (eN) {}
       } catch (e) {}
     };
@@ -2634,7 +2687,7 @@ def _install_prepaint_scripts(session: CDPSession, ini_text: str, cloud_seed: st
     try:
         session.call(
             "Emulation.setDefaultBackgroundColorOverride",
-            {"color": {"r": 13, "g": 13, "b": 13, "a": 1}},
+            {"color": {"r": 0, "g": 0, "b": 0, "a": 1}},
             timeout=2.0,
         )
     except Exception:
