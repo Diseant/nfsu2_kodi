@@ -376,7 +376,19 @@ def launch(
         if not ok_b:
             return False, f"Bootstrap failed:\n{bmsg}"
         if not ok_c:
-            return False, f"Display handoff (cage) failed:\n{cage_or}\n\n{compat.diagnose(addon_path)}"
+            if str(cage_or).startswith("arch-unsupported:"):
+                return False, (
+                    "This device CPU arch cannot use the LibreELEC GBM cage "
+                    f"({cage_or}).\n"
+                    "Underground 2 Revived's fullscreen DRM path is for x86_64 "
+                    "LibreELEC/CoreELEC Generic.\n"
+                    "On ARM / other SoCs use a desktop display (X11/Wayland) build "
+                    "or a box with WebGPU + cage support."
+                )
+            return False, (
+                f"Display handoff (cage) failed:\n{cage_or}\n\n"
+                f"{compat.diagnose(addon_path)}"
+            )
         cage = cage_or
     elif not ok_b and not desktop_display:
         return False, f"Bootstrap failed:\n{bmsg}"

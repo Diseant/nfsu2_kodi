@@ -46,11 +46,19 @@ Avoid force-push to `main` unless you intentionally replaced history (e.g. LFS m
 - `docs/`, English root `README.md`, `LICENSE`, `scripts/pack_zip.sh`, `.gitignore`, `.gitattributes`
 - **Not:** packed release zips, `compat-stage/`, secrets, extracted dep trees, `.tools/`
 
-## Installable Kodi zip
+## Installable Kodi zip + Diseant Repository
 
 ```bash
-./scripts/pack_zip.sh            # version from addon.xml
-./scripts/pack_zip.sh 1.7.38     # override zip name version
+git lfs pull                      # required — real bootstrap tarballs
+./scripts/pack_zip.sh             # version from addon.xml
+./scripts/pack_zip.sh 1.7.39      # override zip name version
+./scripts/pack_repo.sh            # plugin zip + repository.diseant zip + repo/
 ```
 
-Ship the zip via GitHub **Releases** if you want one-click install without cloning LFS.
+Ship via GitHub **Releases**:
+
+- `plugin.program.nfsu2-<ver>.zip` — direct Install from zip
+- `repository.diseant-<ver>.zip` — enables the remote **Diseant Repository**
+- bootstrap `*.tar.gz` assets (same names as under `resources/bin/`) — runtime download fallback when a source install has LFS pointers
+
+Commit the generated `repo/` tree (plugin zip via Git LFS) so `repository.diseant` can resolve `addons.xml` + datadir from `main`.

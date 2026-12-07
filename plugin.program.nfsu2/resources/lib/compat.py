@@ -96,22 +96,41 @@ def _copy_bundled(addon_path: str, dest: str) -> bool:
 
 def _extract_tarball(addon_path: str, dest: str) -> bool:
     tar_path = bundled_tarball(addon_path)
-    if not os.path.isfile(tar_path):
-        return False
+    try:
+        from . import bootstrap
+
+        tar_path = bootstrap.resolve_tarball(
+            os.path.join(addon_path, "resources", "bin"),
+            os.path.basename(tar_path) or "gbm-compat-x86_64.tar.gz",
+        )
+        if not bootstrap.is_usable_tarball(tar_path):
+            return False
+    except Exception:
+        if not os.path.isfile(tar_path):
+            return False
     parent = os.path.dirname(dest.rstrip(os.sep))
     os.makedirs(parent, exist_ok=True)
     if os.path.isdir(dest):
         shutil.rmtree(dest, ignore_errors=True)
-    with tarfile.open(tar_path, "r:gz") as tf:
-        tf.extractall(parent)
+    try:
+        with tarfile.open(tar_path, "r:gz") as tf:
+            tf.extractall(parent)
+    except (tarfile.TarError, OSError, EOFError):
+        return False
     _chmod_tree(dest)
     return _find_cage_in(dest) is not None
 
 
 def ensure(addon_path: Optional[str] = None) -> Tuple[bool, str]:
+    """
+    Locate cage for LibreELEC GBM handoff.
+    On non-x86_64, soft-fail with a clear reason so desktop/CFT paths can continue
+    (universal plugin — never hard-crash the menu because cage is LE x86_64 only).
+    """
     addon_path = addon_path or _addon_path_guess()
     if not is_supported_arch():
-        return False, f"arch:{platform.machine()}"
+        # Soft result — callers that need GBM treat ok=False; desktop ignores cage.
+        return False, f"arch-unsupported:{platform.machine()}"
 
     # Prefer versioned bootstrap (extracts tarballs into addon_data)
     try:

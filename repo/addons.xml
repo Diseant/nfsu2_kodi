@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<addons>
+<addon id="plugin.program.nfsu2"
+       name="Underground 2 Revived"
+       version="1.7.39"
+       provider-name="Diseant">
+  <requires>
+    <import addon="xbmc.python" version="3.0.1"/>
+  </requires>
+  <extension point="xbmc.python.pluginsource" library="default.py">
+    <provides>executable game</provides>
+  </extension>
+  <extension point="xbmc.addon.metadata">
+    <summary lang="en_GB">Underground 2 Revived — universal nfsu2.xyz launcher</summary>
+    <summary lang="pl_PL">Underground 2 Revived — uniwersalny launcher nfsu2.xyz</summary>
+    <description lang="en_GB">Universal launcher for official nfsu2.xyz: LibreELEC/CoreELEC (GBM cage + WebGPU), desktop Linux X11/Wayland, Windows and macOS Kodi. Auto-downloads Chrome for Testing for the host arch into addon_data/runtime. Not libretro.</description>
+    <description lang="pl_PL">Uniwersalny launcher oficjalnego nfsu2.xyz: LibreELEC/CoreELEC (cage GBM + WebGPU), Linux X11/Wayland, Windows i macOS w Kodi. Sam pobiera Chrome for Testing pod architekturę do addon_data/runtime. Nie libretro.</description>
+    <disclaimer lang="en_GB">Fan project. Not affiliated with Electronic Arts. Not a libretro core.</disclaimer>
+    <disclaimer lang="pl_PL">Projekt fanowski. Niepowiązany z Electronic Arts. To nie jest core libretro.</disclaimer>
+    <platform>all</platform>
+    <license>MIT</license>
+    <website>https://nfsu2.xyz</website>
+    <source>https://github.com/Diseant/nfsu2_kodi</source>
+    <assets>
+      <icon>resources/media/icon.png</icon>
+      <fanart>resources/media/fanart.png</fanart>
+      <clearlogo>resources/media/clearlogo.png</clearlogo>
+    </assets>
+  </extension>
+</addon>
+<addon id="repository.diseant"
+       name="Diseant Repository"
+       version="1.0.0"
+       provider-name="Diseant">
+  <extension point="xbmc.addon.repository">
+    <!-- Universal remote repo: Underground 2 Revived + Diseant add-ons -->
+    <dir>
+      <info compressed="false">https://raw.githubusercontent.com/Diseant/nfsu2_kodi/main/repo/addons.xml</info>
+      <checksum>https://raw.githubusercontent.com/Diseant/nfsu2_kodi/main/repo/addons.xml.md5</checksum>
+      <datadir zip="true">https://github.com/Diseant/nfsu2_kodi/raw/main/repo/</datadir>
+    </dir>
+  </extension>
+  <extension point="xbmc.addon.metadata">
+    <summary lang="en_GB">Diseant Repository — Underground 2 Revived and more</summary>
+    <summary lang="pl_PL">Diseant Repository — Underground 2 Revived i inne dodatki</summary>
+    <description lang="en_GB">Official Diseant remote repository for Kodi. Install Underground 2 Revived (plugin.program.nfsu2) and keep it updated from GitHub.</description>
+    <description lang="pl_PL">Oficjalne zdalne repozytorium Diseant dla Kodi. Instaluj Underground 2 Revived (plugin.program.nfsu2) i aktualizuj z GitHub.</description>
+    <disclaimer lang="en_GB">Fan projects. Not affiliated with Electronic Arts or Team Kodi.</disclaimer>
+    <disclaimer lang="pl_PL">Projekty fanowskie. Niepowiązane z Electronic Arts ani Team Kodi.</disclaimer>
+    <platform>all</platform>
+    <license>MIT</license>
+    <website>https://github.com/Diseant/nfsu2_kodi</website>
+    <source>https://github.com/Diseant/nfsu2_kodi</source>
+    <assets>
+      <icon>resources/media/icon.png</icon>
+    </assets>
+  </extension>
+</addon>
+</addons>

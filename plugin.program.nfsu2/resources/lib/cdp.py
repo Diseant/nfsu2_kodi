@@ -19,7 +19,7 @@ import xbmc
 
 
 def _http_json(url: str, timeout: float = 5.0) -> Any:
-    req = Request(url, headers={"User-Agent": "plugin.program.nfsu2/1.4"})
+    req = Request(url, headers={"User-Agent": "plugin.program.nfsu2/1.7.39"})
     with urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 

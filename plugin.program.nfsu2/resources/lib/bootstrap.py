@@ -3,6 +3,10 @@
 Self-bootstrap for LibreELEC: materialize gbm-compat + chrome-deps into
 addon_data on first Play (and whenever BOOTSTRAP_VERSION changes).
 No manual SSH / copy required after zip install.
+
+Universal: if bundled *.tar.gz are missing or are Git LFS pointer stubs
+(e.g. source clone without `git lfs pull`), download real archives from
+the Diseant GitHub release that matches this addon version.
 """
 
 from __future__ import annotations
@@ -11,10 +15,23 @@ import os
 import shutil
 import tarfile
 from typing import List, Optional, Tuple
+from urllib.request import Request, urlopen
 
 from . import profile as profile_mod
 
-BOOTSTRAP_VERSION = "1.7.38"
+BOOTSTRAP_VERSION = "1.7.39"
+
+# Official Diseant release assets (real gzip tarballs, not LFS pointers)
+_BOOTSTRAP_RELEASE_TAG = f"v{BOOTSTRAP_VERSION}"
+_BOOTSTRAP_DOWNLOAD_BASE = (
+    f"https://github.com/Diseant/nfsu2_kodi/releases/download/{_BOOTSTRAP_RELEASE_TAG}"
+)
+# Fallback when a fresh tag is not published yet — last known full release
+_BOOTSTRAP_FALLBACK_TAG = "v1.7.38"
+_BOOTSTRAP_FALLBACK_BASE = (
+    f"https://github.com/Diseant/nfsu2_kodi/releases/download/{_BOOTSTRAP_FALLBACK_TAG}"
+)
+_USER_AGENT = f"plugin.program.nfsu2/{BOOTSTRAP_VERSION}"
 
 
 def _addon_path() -> str:
@@ -70,15 +87,153 @@ def _chmod_tree(root: str) -> None:
                 pass
 
 
+def is_lfs_pointer(path: str) -> bool:
+    """True when path is a Git LFS pointer stub instead of a real binary archive."""
+    if not path or not os.path.isfile(path):
+        return False
+    try:
+        if os.path.getsize(path) > 1024:
+            return False
+        with open(path, "rb") as fh:
+            head = fh.read(200)
+    except OSError:
+        return False
+    return head.startswith(b"version https://git-lfs.github.com/spec/v1")
+
+
+def is_usable_tarball(path: str) -> bool:
+    """True when path looks like a real .tar.gz (not missing / LFS pointer / corrupt)."""
+    if not path or not os.path.isfile(path) or is_lfs_pointer(path):
+        return False
+    try:
+        if os.path.getsize(path) < 1024:
+            return False
+        with open(path, "rb") as fh:
+            # gzip magic
+            return fh.read(2) == b"\x1f\x8b"
+    except OSError:
+        return False
+
+
+def _download_url_to(url: str, dest: str) -> bool:
+    tmp = dest + ".part"
+    try:
+        req = Request(url, headers={"User-Agent": _USER_AGENT})
+        with urlopen(req, timeout=180) as resp:
+            with open(tmp, "wb") as out:
+                shutil.copyfileobj(resp, out)
+        os.replace(tmp, dest)
+        return True
+    except Exception:
+        try:
+            if os.path.isfile(tmp):
+                os.unlink(tmp)
+        except OSError:
+            pass
+        return False
+
+
+def _extract_tarball_from_plugin_zip(name: str, dest: str) -> bool:
+    """Pull one resources/bin/*.tar.gz out of the published plugin release zip."""
+    import zipfile
+
+    zip_names = [
+        f"plugin.program.nfsu2-{BOOTSTRAP_VERSION}.zip",
+        f"plugin.program.nfsu2-{_BOOTSTRAP_FALLBACK_TAG.lstrip('v')}.zip",
+    ]
+    bases = [_BOOTSTRAP_DOWNLOAD_BASE, _BOOTSTRAP_FALLBACK_BASE]
+    cache_dir = os.path.join(staged_root(), "cache")
+    os.makedirs(cache_dir, exist_ok=True)
+    member = f"plugin.program.nfsu2/resources/bin/{name}"
+    for base in bases:
+        for zname in zip_names:
+            url = f"{base}/{zname}"
+            zpath = os.path.join(cache_dir, zname)
+            if not os.path.isfile(zpath) or os.path.getsize(zpath) < 1024 * 1024:
+                if not _download_url_to(url, zpath):
+                    continue
+            try:
+                with zipfile.ZipFile(zpath, "r") as zf:
+                    if member not in zf.namelist():
+                        continue
+                    with zf.open(member) as src, open(dest + ".part", "wb") as out:
+                        shutil.copyfileobj(src, out)
+                os.replace(dest + ".part", dest)
+                if is_usable_tarball(dest):
+                    return True
+            except Exception:
+                try:
+                    if os.path.isfile(dest + ".part"):
+                        os.unlink(dest + ".part")
+                except OSError:
+                    pass
+                continue
+    return False
+
+
+def _download_bootstrap_tarball(name: str, dest: str) -> bool:
+    """
+    Download one bootstrap archive into dest.
+    Tries current/fallback release assets, then extracts from the plugin zip.
+    """
+    urls = [
+        f"{_BOOTSTRAP_DOWNLOAD_BASE}/{name}",
+        f"{_BOOTSTRAP_FALLBACK_BASE}/{name}",
+    ]
+    # Deduplicate while preserving order
+    seen = set()
+    ordered = []
+    for u in urls:
+        if u not in seen:
+            seen.add(u)
+            ordered.append(u)
+
+    os.makedirs(os.path.dirname(dest) or ".", exist_ok=True)
+    for url in ordered:
+        tmp = dest + ".part"
+        if not _download_url_to(url, tmp):
+            continue
+        if not is_usable_tarball(tmp):
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            continue
+        os.replace(tmp, dest)
+        return True
+    return _extract_tarball_from_plugin_zip(name, dest)
+
+
+def resolve_tarball(bdir: str, filename: str) -> str:
+    """
+    Return a usable local path for filename under bdir.
+    Downloads into addon_data/bootstrap/cache when the bundled copy is unusable.
+    """
+    bundled = os.path.join(bdir, filename)
+    if is_usable_tarball(bundled):
+        return bundled
+    cache_dir = os.path.join(staged_root(), "cache")
+    os.makedirs(cache_dir, exist_ok=True)
+    cached = os.path.join(cache_dir, filename)
+    if is_usable_tarball(cached):
+        return cached
+    if _download_bootstrap_tarball(filename, cached) and is_usable_tarball(cached):
+        return cached
+    return bundled  # may still fail later with a clear extract error
+
+
 def _extract_tar(tar_path: str, dest_parent: str, expected_top: str) -> bool:
-    if not os.path.isfile(tar_path):
+    if not is_usable_tarball(tar_path):
         return False
     dest = os.path.join(dest_parent, expected_top)
     if os.path.isdir(dest):
         shutil.rmtree(dest, ignore_errors=True)
     os.makedirs(dest_parent, exist_ok=True)
-    with tarfile.open(tar_path, "r:gz") as tf:
-        tf.extractall(dest_parent)
+    try:
+        with tarfile.open(tar_path, "r:gz") as tf:
+            tf.extractall(dest_parent)
+    except (tarfile.TarError, OSError, EOFError):
+        return False
     _chmod_tree(dest)
     return os.path.isdir(dest)
 
@@ -135,9 +290,11 @@ def ensure_bootstrap(addon_path: Optional[str] = None) -> Tuple[bool, str]:
         _arch = "x86_64"
 
     if refresh or not gbm_ok:
-        tar = os.path.join(bdir, f"gbm-compat-{_arch}.tar.gz")
-        if not os.path.isfile(tar):
-            tar = os.path.join(bdir, "gbm-compat-x86_64.tar.gz")
+        preferred = f"gbm-compat-{_arch}.tar.gz"
+        fallback = "gbm-compat-x86_64.tar.gz"
+        tar = resolve_tarball(bdir, preferred)
+        if not is_usable_tarball(tar) and preferred != fallback:
+            tar = resolve_tarball(bdir, fallback)
         src = os.path.join(bdir, "gbm-compat")
         parent = profile_mod.addon_data_dir()
         if not _extract_tar(tar, parent, "gbm-compat"):
@@ -146,7 +303,13 @@ def ensure_bootstrap(addon_path: Optional[str] = None) -> Tuple[bool, str]:
                     # ARM appliances: cage tarball may be absent — soft until desktop
                     gbm_ok = False
                 else:
-                    return False, f"gbm-compat missing (no tarball at {tar})"
+                    hint = ""
+                    if is_lfs_pointer(os.path.join(bdir, fallback)):
+                        hint = (
+                            " Bundled archive is a Git LFS pointer — install the "
+                            "release zip from GitHub or allow network download."
+                        )
+                    return False, f"gbm-compat missing (no usable tarball at {tar}).{hint}"
         cage = os.path.join(gbm_staging(), "bin", "cage")
         if os.path.isfile(cage):
             try:
@@ -156,13 +319,16 @@ def ensure_bootstrap(addon_path: Optional[str] = None) -> Tuple[bool, str]:
         gbm_ok = os.path.isfile(cage)
 
     if refresh or not deps_ok:
-        tar = os.path.join(bdir, f"chrome-deps-{_arch}.tar.gz")
-        if not os.path.isfile(tar):
-            tar = os.path.join(bdir, "chrome-deps-x86_64.tar.gz")
+        preferred = f"chrome-deps-{_arch}.tar.gz"
+        fallback = "chrome-deps-x86_64.tar.gz"
+        tar = resolve_tarball(bdir, preferred)
+        if not is_usable_tarball(tar) and preferred != fallback:
+            tar = resolve_tarball(bdir, fallback)
         src = os.path.join(bdir, "chrome-deps")
         parent = profile_mod.addon_data_dir()
-        # Only extract x86_64 deps on x86_64 — wrong-arch .so breaks CFT
-        if _arch == "x86_64" or os.path.isfile(os.path.join(bdir, f"chrome-deps-{_arch}.tar.gz")):
+        # Only extract matching-arch deps — wrong-arch .so breaks CFT
+        arch_tar = os.path.join(bdir, preferred)
+        if _arch == "x86_64" or is_usable_tarball(arch_tar) or is_usable_tarball(tar):
             if not _extract_tar(tar, parent, "chrome-deps"):
                 if not _copy_tree(src, chrome_deps_staging()):
                     deps_ok = False
@@ -174,15 +340,15 @@ def ensure_bootstrap(addon_path: Optional[str] = None) -> Tuple[bool, str]:
             deps_ok = False  # ARM: rely on system libs / CFT bundled
 
     if refresh or not vk_ok:
-        tar = os.path.join(bdir, f"vulkan-radeon-{_arch}.tar.gz")
-        if not os.path.isfile(tar):
-            tar = os.path.join(bdir, "vulkan-radeon-x86_64.tar.gz")
+        preferred = f"vulkan-radeon-{_arch}.tar.gz"
+        fallback = "vulkan-radeon-x86_64.tar.gz"
+        tar = resolve_tarball(bdir, preferred)
+        if not is_usable_tarball(tar) and preferred != fallback:
+            tar = resolve_tarball(bdir, fallback)
         parent = profile_mod.addon_data_dir()
         # Only ship RADV on matching arch
-        use_vk = _arch == "x86_64" or os.path.isfile(
-            os.path.join(bdir, f"vulkan-radeon-{_arch}.tar.gz")
-        )
-        if use_vk and os.path.isfile(tar):
+        use_vk = _arch == "x86_64" or is_usable_tarball(tar)
+        if use_vk and is_usable_tarball(tar):
             dest = vulkan_staging()
             if os.path.isdir(dest):
                 shutil.rmtree(dest, ignore_errors=True)
@@ -191,7 +357,7 @@ def ensure_bootstrap(addon_path: Optional[str] = None) -> Tuple[bool, str]:
                 with tarfile.open(tar, "r:gz") as tf:
                     tf.extractall(dest)
                 _chmod_tree(dest)
-            except OSError as exc:
+            except (OSError, tarfile.TarError, EOFError) as exc:
                 return False, f"vulkan-radeon extract failed: {exc}"
             # Rewrite ICD library_path to absolute so the loader finds RADV
             icd = os.path.join(dest, "icd.d", "radeon_icd.json")

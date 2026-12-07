@@ -37,7 +37,7 @@ CFT_JSON = (
     "https://googlechromelabs.github.io/chrome-for-testing/"
     "last-known-good-versions-with-downloads.json"
 )
-USER_AGENT = "plugin.program.nfsu2/1.7.38"
+USER_AGENT = "plugin.program.nfsu2/1.7.39"
 
 
 def runtime_root() -> str:

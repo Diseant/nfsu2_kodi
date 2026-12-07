@@ -1,1 +1,2 @@
 plugin.program.nfsu2/resources/bin/*.tar.gz filter=lfs diff=lfs merge=lfs -text
+repo/plugin.program.nfsu2/*.zip filter=lfs diff=lfs merge=lfs -text

@@ -32,11 +32,16 @@ Polish docs (optional): [`docs/`](docs/) (install/usage still bilingual where no
 
 ## Quick start
 
-1. Install the zip in Kodi: `plugin.program.nfsu2-<version>.zip`  
-   (Add-ons → Install from zip file).
-2. Open **Underground 2 Revived**.
-3. Optionally set a **Cloud seed** (Cloud tab / settings).
-4. Choose **Play**.
+**Option A — Diseant Repository (recommended)**  
+1. Install `repository.diseant-<version>.zip` (Add-ons → Install from zip file).  
+2. Install from repository → **Diseant Repository** → **Underground 2 Revived**.  
+
+**Option B — direct zip**  
+1. Install `plugin.program.nfsu2-<version>.zip` from [Releases](https://github.com/Diseant/nfsu2_kodi/releases).  
+
+Then: open **Underground 2 Revived**, optionally set a **Cloud seed**, choose **Play**.
+
+Repo docs: [docs/REPOSITORY.md](docs/REPOSITORY.md) · pack: `./scripts/pack_repo.sh`
 
 On first Play the add-on:
 
@@ -122,6 +127,7 @@ Packaging an installable Kodi zip (embeds real tarballs, not LFS pointers):
 | [docs/CREDITS.md](docs/CREDITS.md) | game-icons.net (CC BY 3.0) |
 | [docs/LIMITATIONS.md](docs/LIMITATIONS.md) | Chromebook / soft GPU / known limits |
 | [docs/PUBLISH.md](docs/PUBLISH.md) | Publishing to GitHub + LFS |
+| [docs/REPOSITORY.md](docs/REPOSITORY.md) | Diseant remote Kodi repository + ZIP |
 
 ---
 

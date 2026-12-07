@@ -46,6 +46,8 @@ credentials.json
 # Historical / local install zips at repo root (large).
 # Optional: place the current release under releases/ and force-add if desired.
 /plugin.program.nfsu2-*.zip
+/repository.diseant-*.zip
+/dist/
 
 # Optional local media duplicates at repo root
 /icon.png

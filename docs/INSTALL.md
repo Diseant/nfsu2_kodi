@@ -18,9 +18,10 @@ Aktualizacja = instalacja nowszego zipa nad starym (ustawienia w `addon_data` zo
 
 ### Skąd wziąć zip
 
+- **Diseant Repository** (zalecane): zainstaluj `repository.diseant-*.zip`, potem wtyczkę z repozytorium — [REPOSITORY.md](REPOSITORY.md)
 - Release / zip na GitHub: [Diseant/nfsu2_kodi](https://github.com/Diseant/nfsu2_kodi)
-- Albo zbuduj lokalnie: `./scripts/pack_zip.sh` (patrz [ARCHITECTURE.md](ARCHITECTURE.md))
-- Clone źródła: `git lfs install && git clone … && git lfs pull` — archiwa `resources/bin/*.tar.gz` są w **Git LFS**
+- Albo zbuduj lokalnie: `./scripts/pack_zip.sh` / `./scripts/pack_repo.sh` (patrz [ARCHITECTURE.md](ARCHITECTURE.md))
+- Clone źródła: `git lfs install && git clone … && git lfs pull` — archiwa `resources/bin/*.tar.gz` są w **Git LFS** (bez `lfs pull` zip będzie zepsuty)
 
 ## LibreELEC / CoreELEC
 
