@@ -6,9 +6,10 @@
   <extension point="xbmc.addon.repository">
     <!-- Universal remote repo: Underground 2 Revived + Diseant add-ons -->
     <dir>
-      <info compressed="false">https://raw.githubusercontent.com/Diseant/nfsu2_kodi/main/repo/addons.xml</info>
-      <checksum>https://raw.githubusercontent.com/Diseant/nfsu2_kodi/main/repo/addons.xml.md5</checksum>
-      <datadir zip="true">https://github.com/Diseant/nfsu2_kodi/raw/main/repo/</datadir>
+      <!-- Indexed at release tag so Install-from-zip works before/without waiting on main merge -->
+      <info compressed="false">https://raw.githubusercontent.com/Diseant/nfsu2_kodi/v1.7.39/repo/addons.xml</info>
+      <checksum>https://raw.githubusercontent.com/Diseant/nfsu2_kodi/v1.7.39/repo/addons.xml.md5</checksum>
+      <datadir zip="true">https://github.com/Diseant/nfsu2_kodi/raw/v1.7.39/repo/</datadir>
     </dir>
   </extension>
   <extension point="xbmc.addon.metadata">
