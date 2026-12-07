@@ -64,7 +64,7 @@ def _read_bundled_bootstrap_version(addon_path: Optional[str] = None) -> str:
             return ver
     except Exception:
         pass
-    return "1.7.48"
+    return "1.7.49"
 
 
 BOOTSTRAP_VERSION = _read_bundled_bootstrap_version()

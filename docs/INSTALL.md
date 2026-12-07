@@ -56,7 +56,7 @@ userdata/addon_data/plugin.program.nfsu2/engine/engine.log
 
 1. Zainstaluj zip w Kodi desktop (Fedora / Ubuntu / … — Intel, AMD lub NVIDIA).
 2. Play → autodetect GPU/OS → system Chrome (gdy waliduje) lub Chrome for Testing w oknie / kiosk (bez DRM cage, bez wymogu RADV/`vulkan-radeon`).
-3. Autodetect: **Intel HD Gen7–9** → forced host Mesa **EGL** + Dawn OpenGLES (bez Vulkan/ANV, bez SwiftShader); **Iris Xe / AMD / NVIDIA** → host Vulkan gdy ICD jest; SwiftShader tylko Chromebook / brak DRM. Profil + `gpu_verify` trafiają do `engine.log`.
+3. Autodetect: **Intel HD Gen7–9** → ANGLE GLES + Dawn OpenGLES Compatibility (bez Vulkan/ANV, bez SwiftShader; Chromium wymaga ANGLE do OpenGLES WebGPU); **Iris Xe / AMD / NVIDIA** → host Vulkan gdy ICD jest; SwiftShader tylko Chromebook / brak DRM. Profil + `gpu_verify` trafiają do `engine.log`.
 4. Na Fedorze: **google-chrome** / chromium (system); dla Iris/AMD także `mesa-vulkan-drivers`. Soft/ANGLE fallback jest odrzucany — przy software rendererze jedna próba `desktop` GL, potem głośny `last_error`.
 5. Możesz wskazać własną ścieżkę przeglądarki w ustawieniach (`browser_path`), inaczej auto system Chrome → CFT.
 6. `chrome-deps` tylko dla LibreELEC/CFT na appliance; na desktopie **nie** wchodzi do `LD_LIBRARY_PATH` (wygrywa host Mesa i965/iris).

@@ -2,7 +2,7 @@
 
 Universal Kodi launcher for the official **[nfsu2.xyz](https://nfsu2.xyz)** WebGPU client.
 
-The add-on downloads **Chrome for Testing** (CFT) into `addon_data/runtime`, covers the marketing lobby with a splash, then enters freeroam. On LibreELEC / CoreELEC Generic it uses a full-screen **DRM handoff** (not a browser window beside Kodi). On desktop Linux it **autodetects** GPU/OS (Intel HD → forced Mesa EGL + OpenGLES WebGPU; Iris/AMD/NVIDIA → host Vulkan) and prefers system Chrome with host Mesa — never SwiftShader on DRM desktops.
+The add-on downloads **Chrome for Testing** (CFT) into `addon_data/runtime`, covers the marketing lobby with a splash, then enters freeroam. On LibreELEC / CoreELEC Generic it uses a full-screen **DRM handoff** (not a browser window beside Kodi). On desktop Linux it **autodetects** GPU/OS (Intel HD → ANGLE GLES + Dawn OpenGLES Compatibility WebGPU; Iris/AMD/NVIDIA → host Vulkan) and prefers system Chrome with host Mesa — never SwiftShader on DRM desktops.
 
 | | |
 |---|---|

@@ -245,7 +245,7 @@ def prepare_env(
     except Exception:
         pass
     # Prefer host Vulkan when the autodetection profile allows it; else GL.
-    # Intel HD: never pin ANV — cage still uses GL/OpenGLES WebGPU.
+    # Intel HD: never pin ANV — cage uses ANGLE GLES + Dawn OpenGLES WebGPU.
     if os.path.exists("/dev/dri/renderD128"):
         try:
             from . import runtime as runtime_mod

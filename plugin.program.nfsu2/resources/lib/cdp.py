@@ -19,7 +19,7 @@ import xbmc
 
 
 def _http_json(url: str, timeout: float = 5.0) -> Any:
-    req = Request(url, headers={"User-Agent": "plugin.program.nfsu2/1.7.48"})
+    req = Request(url, headers={"User-Agent": "plugin.program.nfsu2/1.7.49"})
     with urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
@@ -850,17 +850,42 @@ _INJECT_JS = r"""
   };
 
   const waitGpuReady = async () => {
+    const tryAdapter = async (opts) => {
+      try { return await navigator.gpu.requestAdapter(opts || {}); } catch (e) { return null; }
+    };
+    const softName = (a) => {
+      try {
+        const info = a && (a.info || null);
+        const blob = ((info && (info.device || info.description || info.vendor || '')) + '').toLowerCase();
+        return /swiftshader|llvmpipe|lavapipe|softpipe|microsoft basic/.test(blob);
+      } catch (e) { return false; }
+    };
     for (let i = 0; i < 40; i++) {
       try {
         if (navigator.gpu) {
-          // Prefer low-power first — SwiftShader often listed as fallback/low-power
-          let a = await navigator.gpu.requestAdapter({ powerPreference: 'low-power' });
-          if (!a) a = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
-          if (!a) a = await navigator.gpu.requestAdapter();
-          if (a) {
+          // Core first, then Compatibility (Dawn OpenGLES on Intel HD / ANGLE).
+          const attempts = [
+            { powerPreference: 'high-performance' },
+            { powerPreference: 'low-power' },
+            {},
+            { featureLevel: 'compatibility', powerPreference: 'high-performance' },
+            { featureLevel: 'compatibility' },
+            { compatibilityMode: true, powerPreference: 'high-performance' },
+            { compatibilityMode: true },
+          ];
+          let picked = null;
+          for (const opts of attempts) {
+            const a = await tryAdapter(opts);
+            if (!a) continue;
+            if (!softName(a)) { picked = a; break; }
+            if (!picked) picked = a;
+          }
+          if (picked && !softName(picked)) {
             window.__nfsu2GpuAdapterOk = true;
             return 'gpu-ok';
           }
+          // Soft-only adapter: keep trying — never unlock Play on SwiftShader for desktop HW.
+          if (picked) window.__nfsu2GpuSoftOnly = true;
         }
       } catch (e) {}
       await sleep(300);
@@ -1829,7 +1854,7 @@ def probe_gpu(port: int, timeout: float = 20.0) -> str:
         # Prefer JS WebGPU + WebGL renderer string over navigating chrome://gpu
         expr = r"""
 (async () => {
-  const out = { webgpu: !!navigator.gpu, renderer: null, vendor: null, adapter: null, swiftshader: false, backend: null };
+  const out = { webgpu: !!navigator.gpu, renderer: null, vendor: null, adapter: null, swiftshader: false, backend: null, compat: false };
   try {
     const c = document.createElement('canvas');
     const gl = c.getContext('webgl2') || c.getContext('webgl') || c.getContext('experimental-webgl');
@@ -1846,13 +1871,33 @@ def probe_gpu(port: int, timeout: float = 20.0) -> str:
   } catch (e) { out.glErr = String(e); }
   try {
     if (navigator.gpu) {
-      // Desktop: prefer high-performance (Intel ANV / discrete) — low-power first
-      // previously selected weak / SwiftShader-class adapters on hybrid GPUs.
-      let a = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
-      if (!a) a = await navigator.gpu.requestAdapter({ powerPreference: 'low-power' });
-      if (!a) a = await navigator.gpu.requestAdapter();
+      const tryA = async (opts) => {
+        try { return await navigator.gpu.requestAdapter(opts || {}); } catch (e) { return null; }
+      };
+      // Core first, then Compatibility (required for Dawn OpenGLES on ANGLE/Intel HD).
+      const attempts = [
+        { powerPreference: 'high-performance' },
+        { powerPreference: 'low-power' },
+        {},
+        { featureLevel: 'compatibility', powerPreference: 'high-performance' },
+        { featureLevel: 'compatibility' },
+        { compatibilityMode: true, powerPreference: 'high-performance' },
+        { compatibilityMode: true },
+      ];
+      let a = null;
+      let usedCompat = false;
+      for (const opts of attempts) {
+        const cand = await tryA(opts);
+        if (!cand) continue;
+        a = cand;
+        usedCompat = !!(opts.featureLevel === 'compatibility' || opts.compatibilityMode);
+        const blob = JSON.stringify(cand.info || {}).toLowerCase();
+        const soft = /swiftshader|llvmpipe|lavapipe|softpipe/.test(blob);
+        if (!soft) break;
+      }
       if (a) {
         out.adapter = true;
+        out.compat = usedCompat;
         try {
           const info = a.info || (a.requestAdapterInfo ? await a.requestAdapterInfo() : null);
           if (info) {
@@ -2121,7 +2166,7 @@ def _early_hide_js() -> str:
       + '@keyframes nfsu2pulse{0%,100%{opacity:.35}50%{opacity:1}}'
       + '#nfsu2-exit-modal{z-index:2147483647!important;cursor:none!important;}'
 
-    var COVER_CSS_VER = '1.7.48-overlay';
+    var COVER_CSS_VER = '1.7.49-overlay';
     var ensureCoverCss = function () {
       try {
         var st = document.getElementById('nfsu2-early-hide');
@@ -2679,6 +2724,50 @@ def _early_hide_js() -> str:
     return core + "\n" + overlay
 
 
+def _webgpu_compat_shim_js() -> str:
+    """
+    Wrap navigator.gpu.requestAdapter so nfsu2.xyz (core-only calls) can still
+    obtain Dawn OpenGLES Compatibility adapters on Intel HD / ANGLE.
+    Prefer non-soft adapters; never silently keep SwiftShader when compat HW exists.
+    """
+    return r"""
+(function () {
+  try {
+    if (!navigator.gpu || navigator.gpu.__nfsu2CompatShim) return;
+    var orig = navigator.gpu.requestAdapter.bind(navigator.gpu);
+    var softBlob = function (a) {
+      try {
+        var info = a && a.info;
+        var s = JSON.stringify(info || {}).toLowerCase();
+        return /swiftshader|llvmpipe|lavapipe|softpipe|microsoft basic/.test(s);
+      } catch (e) { return false; }
+    };
+    navigator.gpu.requestAdapter = async function (options) {
+      var base = Object.assign({}, options || {});
+      var tryOne = async function (o) {
+        try { return await orig(o); } catch (e) { return null; }
+      };
+      var a = await tryOne(base);
+      if (a && !softBlob(a)) return a;
+      var compatOpts = [
+        Object.assign({}, base, { featureLevel: 'compatibility' }),
+        Object.assign({}, base, { compatibilityMode: true }),
+        { featureLevel: 'compatibility', powerPreference: 'high-performance' },
+        { compatibilityMode: true, powerPreference: 'high-performance' },
+      ];
+      for (var i = 0; i < compatOpts.length; i++) {
+        var c = await tryOne(compatOpts[i]);
+        if (c && !softBlob(c)) return c;
+        if (!a && c) a = c;
+      }
+      return a;
+    };
+    navigator.gpu.__nfsu2CompatShim = true;
+  } catch (e) {}
+})();
+"""
+
+
 def _seed_bootstrap_js(cloud_seed: str) -> str:
     """Run on every new document BEFORE site JS — exact seed (hyphens kept) in localStorage."""
     seed = (cloud_seed or "").strip()
@@ -2748,6 +2837,7 @@ def _install_prepaint_scripts(session: CDPSession, ini_text: str, cloud_seed: st
     except Exception:
         pass
     for src in (
+        _webgpu_compat_shim_js(),
         _early_hide_js(),
         _ini_bootstrap_js(ini_text),
         _seed_bootstrap_js(cloud_seed) if (cloud_seed or "").strip() else None,
@@ -2763,7 +2853,11 @@ def _install_prepaint_scripts(session: CDPSession, ini_text: str, cloud_seed: st
         except Exception:
             pass
     try:
-        session.evaluate(_early_hide_js() + "; 'ok'", await_promise=False, timeout=3.0)
+        session.evaluate(
+            _webgpu_compat_shim_js() + _early_hide_js() + "; 'ok'",
+            await_promise=False,
+            timeout=3.0,
+        )
     except Exception:
         pass
 

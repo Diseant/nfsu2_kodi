@@ -268,7 +268,7 @@ def launch_site_inplace(
 
             _splash(_localize(30188, "Starting Chrome / WebGPU…"))
 
-            # Autodetect: Intel HD → forced Mesa EGL + OpenGLES; Iris/AMD/NVIDIA → Vulkan;
+            # Autodetect: Intel HD → ANGLE GLES + Dawn OpenGLES; Iris/AMD/NVIDIA → Vulkan;
             # Chromebook → soft. Desktop DRM never takes SwiftShader.
             try:
                 host_prof = runtime.log_host_profile()
@@ -462,7 +462,7 @@ def launch_site_inplace(
                         return _fail_loud(f"{fail}\n\nCFT retry failed:\n{exc}")
                     proc, fail = _start_and_check(args, f"{angle_mode}/{gl_mode or '-'}")
 
-                # 2) Fallback: vulkan → gl (HW); GL mode retry egl→desktop; never soft on desktop.
+                # 2) Fallback: vulkan → gl (HW); GL mode retry ANGLE→desktop; never soft on desktop.
                 chain = []
                 if angle_mode == "vulkan":
                     chain = ["gl"] if desktop_hw else ["gl", "swiftshader"]
@@ -486,7 +486,7 @@ def launch_site_inplace(
                     angle_mode = next_angle
                     if next_angle == "gl" and (desktop_hw or intel_hd_boot):
                         gl_modes = runtime.hardware_gl_modes(intel_hd=intel_hd_boot)
-                        gl_mode = gl_modes[0] if gl_modes else "egl"
+                        gl_mode = gl_modes[0] if gl_modes else "angle-gles"
                     else:
                         gl_mode = ""
                     args = runtime.build_launch_args(
@@ -500,7 +500,7 @@ def launch_site_inplace(
                     )
                     proc, fail = _start_and_check(args, f"{next_angle}/{gl_mode or '-'}")
 
-                # 3) Desktop HW: one alternate GL mode if egl failed to start
+                # 3) Desktop HW: one alternate GL mode if primary ANGLE/GL failed to start
                 if fail and (desktop_hw or intel_hd_boot) and angle_mode == "gl" and len(gl_modes) > 1:
                     alt = gl_modes[1]
                     xbmc.log(
@@ -772,7 +772,7 @@ def launch_site_inplace(
                     angle_mode = next_angle
                     if next_angle == "gl" and (desktop_hw or intel_hd_boot):
                         gl_modes = runtime.hardware_gl_modes(intel_hd=intel_hd_boot)
-                        gl_mode = gl_modes[0] if gl_modes else "egl"
+                        gl_mode = gl_modes[0] if gl_modes else "angle-gles"
                     args = runtime.build_launch_args(
                         backend,
                         url,

@@ -313,10 +313,18 @@ def main() -> int:
         runtime.ensure_chrome_gpu_prefs(profile_dir)
     except Exception as pref_exc:
         print(f"[nfsu2-engine] chrome prefs: {pref_exc}")
-    # Autodetect host GPU/OS profile → ANGLE/WebGPU path (Intel HD = GL/OpenGLES).
+    # Autodetect host GPU/OS profile → ANGLE/WebGPU path (Intel HD = ANGLE GLES + OpenGLES).
+    gl_mode = ""
     try:
         host_prof = runtime.log_host_profile()
         angle_mode = runtime.preferred_angle()
+        intel_hd = bool(
+            getattr(host_prof, "name", "") in ("intel_hd", "libreelec_intel_hd")
+            or runtime.is_intel_hd_class()
+        )
+        if angle_mode in ("gl", "opengl") or intel_hd:
+            modes = runtime.hardware_gl_modes(intel_hd=intel_hd)
+            gl_mode = modes[0] if modes else "angle-gles"
         print(f"[nfsu2-engine] host_profile {host_prof.summary()}")
     except Exception as prof_exc:
         print(f"[nfsu2-engine] host_profile: {prof_exc}")
@@ -324,7 +332,12 @@ def main() -> int:
             angle_mode = runtime.preferred_angle()
         except Exception:
             angle_mode = "vulkan"
-    print(f"[nfsu2-engine] ANGLE/WebGPU path: {angle_mode}")
+        try:
+            if runtime.is_intel_hd_class():
+                gl_mode = runtime.hardware_gl_modes(intel_hd=True)[0]
+        except Exception:
+            gl_mode = ""
+    print(f"[nfsu2-engine] ANGLE/WebGPU path: {angle_mode} gl_mode={gl_mode or '-'}")
     chrome_args = runtime.build_launch_args(
         backend,
         runtime.boot_blank_url(),
@@ -332,6 +345,7 @@ def main() -> int:
         kiosk=kiosk,
         ozone=ozone,
         angle=angle_mode,
+        gl_mode=gl_mode,
     )
     chrome_args = [
         (f"--user-data-dir={profile_dir}" if a.startswith("--user-data-dir=") else a)

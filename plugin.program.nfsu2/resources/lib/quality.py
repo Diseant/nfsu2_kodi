@@ -45,7 +45,7 @@ _POTATO_BASE: Dict[str, str] = {
     "other_headlights": "off",
 }
 
-# Intel HD Gen7–9 — last-resort 720p scale; forced Mesa EGL WebGPU (not SwiftShader).
+# Intel HD Gen7–9 — last-resort 720p scale; ANGLE GLES + Dawn OpenGLES (not SwiftShader).
 _INTEL_HD_BASE: Dict[str, str] = {
     "fps": "30",
     "resolution": "1280x720",
