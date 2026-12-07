@@ -37,7 +37,7 @@ CFT_JSON = (
     "https://googlechromelabs.github.io/chrome-for-testing/"
     "last-known-good-versions-with-downloads.json"
 )
-USER_AGENT = "plugin.program.nfsu2/1.7.47"
+USER_AGENT = "plugin.program.nfsu2/1.7.48"
 
 # PCI vendor IDs seen under /sys/class/drm/*/device/vendor
 _GPU_VENDOR_AMD = "0x1002"
@@ -56,7 +56,7 @@ class HostProfile:
       chromebook / soft     — SwiftShader WebGPU
       libreelec_amd         — cage + bundled RADV Vulkan
       libreelec_other       — cage; host Vulkan or GL
-      intel_hd              — Gen7–9 HD/UHD: GL ANGLE + Dawn OpenGLES (no ANV Vulkan)
+      intel_hd              — Gen7–9 HD/UHD: forced Mesa EGL + Dawn OpenGLES (no soft/ANV)
       intel_iris            — Gen11+ / Iris Xe / Arc: host Vulkan WebGPU
       amd_desktop           — host RADV Vulkan
       nvidia_desktop        — host NVIDIA Vulkan
@@ -797,7 +797,7 @@ def detect_host_profile(*, refresh: bool = False) -> HostProfile:
                 vulkan_icd="",
                 os_class="libreelec",
                 runtime_kind="cft",
-                notes="cage-gl-opengles",
+                notes="cage-force-hw-egl",
             )
         else:
             use_vk = has_vk and not (vendor == "intel" and intel_cls == "hd")
@@ -818,8 +818,8 @@ def detect_host_profile(*, refresh: bool = False) -> HostProfile:
                 notes="cage-host-gpu",
             )
     elif vendor == "intel" and intel_cls == "hd":
-        # Fedora/desktop Intel HD Gen7–9: Dawn Vulkan/ANV is often ~unusable while
-        # Firefox stays playable on GL/wgpu. Force GL ANGLE + Dawn OpenGLES.
+        # Fedora/desktop Intel HD Gen7–9: Dawn Vulkan/ANV stutters; soft ANGLE/SwiftShader
+        # is unplayable. Force host Mesa EGL + Dawn OpenGLES (hardware only).
         profile = HostProfile(
             "intel_hd",
             angle="gl",
@@ -835,7 +835,7 @@ def detect_host_profile(*, refresh: bool = False) -> HostProfile:
             vulkan_icd="",
             os_class="desktop",
             runtime_kind="system-preferred",
-            notes="gl-opengles-no-anv",
+            notes="force-hw-egl-opengles",
         )
     elif vendor == "intel":
         use_vk = has_vk
@@ -1049,8 +1049,9 @@ def needs_software_gpu() -> bool:
 def preferred_angle() -> str:
     """vulkan | gl | swiftshader — autodetection unless settings override.
 
-    Auto uses detect_host_profile(): Intel HD Gen7–9 → gl (no Dawn/ANV Vulkan);
-    Iris/AMD/NVIDIA with ICD → vulkan; Chromebook → swiftshader.
+    Auto uses detect_host_profile(): Intel HD Gen7–9 → gl + forced Mesa EGL
+    (no Dawn/ANV Vulkan, no SwiftShader); Iris/AMD/NVIDIA with ICD → vulkan;
+    Chromebook → swiftshader.
     """
     try:
         pref = (ADDON.getSetting("desktop_angle") or "").strip().lower()
@@ -1064,6 +1065,12 @@ def preferred_angle() -> str:
     if pref in ("gl", "opengl"):
         return "gl"
     if pref in ("swiftshader", "soft", "software", "vesa"):
+        # Desktop DRM / Intel HD: refuse soft override — force hardware GL.
+        try:
+            if is_desktop_hardware_host() or is_intel_hd_class():
+                return "gl"
+        except Exception:
+            pass
         return "swiftshader"
     if pref == "vulkan":
         # Honor explicit vulkan only when the host profile says Vulkan is safe.
@@ -1085,11 +1092,107 @@ def preferred_angle() -> str:
         return "gl"
 
 
-def webgpu_force_flags(angle_backend: str) -> List[str]:
-    """
-    Enable WebGPU for the autodetected (or requested) ANGLE path.
+def is_desktop_hardware_host() -> bool:
+    """True for Fedora/desktop DRM hosts that must never take a soft GPU path."""
+    try:
+        return (
+            is_desktop_host()
+            and not is_chromebook()
+            and not needs_software_gpu()
+            and not is_appliance_os()
+            and not is_gbm_only()
+            and has_drm_gpu()
+        )
+    except Exception:
+        return False
 
-    - intel_hd: Dawn OpenGLES + ANGLE GL — do NOT enable Vulkan/ANV.
+
+def hardware_gl_modes(*, intel_hd: bool = False) -> List[str]:
+    """
+    Ordered GL backends for forced hardware acceleration.
+    Primary = host Mesa EGL; one alternate retry; never SwiftShader.
+    """
+    if intel_hd:
+        return ["egl", "desktop"]
+    return ["egl", "angle-gl"]
+
+
+def apply_gl_mode_flags(flags: List[str], gl_mode: str) -> List[str]:
+    """Replace --use-gl / --use-angle with a hardware GL mode (never soft)."""
+    mode = (gl_mode or "egl").strip().lower() or "egl"
+    if mode in ("soft", "software", "swiftshader", "vesa"):
+        mode = "egl"
+    out = [
+        a
+        for a in flags
+        if not (
+            a.startswith("--use-gl=")
+            or a.startswith("--use-angle=")
+            or a == "--enable-unsafe-swiftshader"
+        )
+    ]
+    if mode == "desktop":
+        out.extend(["--use-gl=desktop"])
+    elif mode in ("angle-gl", "angle_gl", "gl"):
+        # Hardware ANGLE wrapping host Mesa GL — still not SwiftShader.
+        out.extend(["--use-gl=angle", "--use-angle=gl"])
+    else:
+        # Default: EGL + host Mesa (i965/iris) — preferred on Intel HD / desktop.
+        out.extend(["--use-gl=egl"])
+    return out
+
+
+def forced_hardware_gpu_flags() -> List[str]:
+    """Hard-require GPU process / hardware compositing — never software raster."""
+    return [
+        "--enable-gpu",
+        "--enable-gpu-rasterization",
+        "--enable-zero-copy",
+        "--ignore-gpu-blocklist",
+        "--disable-software-rasterizer",
+        "--enable-native-gpu-memory-buffers",
+        "--enable-accelerated-2d-canvas",
+        "--enable-accelerated-video-decode",
+        "--disable-gpu-driver-bug-workarounds",
+    ]
+
+
+def strip_software_gpu_flags(args: List[str]) -> List[str]:
+    """Remove SwiftShader / disable-gpu / software pins from a Chrome argv."""
+    banned_exact = {
+        "--disable-gpu",
+        "--disable-gpu-compositing",
+        "--disable-gpu-rasterization",
+        "--disable-accelerated-2d-canvas",
+        "--disable-accelerated-video-decode",
+        "--disable-zero-copy",
+        "--enable-unsafe-swiftshader",
+        "--use-gl=swiftshader",
+        "--use-gl=swiftshader-webgl",
+        "--use-angle=swiftshader",
+        "--use-angle=swiftshader-webgl",
+        "--use-webgpu-adapter=swiftshader",
+        "--use-vulkan=swiftshader",
+    }
+    out = []
+    for a in args:
+        if a in banned_exact:
+            continue
+        low = a.lower()
+        if "swiftshader" in low:
+            continue
+        if a.startswith("--use-webgpu-adapter=") and "swift" in low:
+            continue
+        out.append(a)
+    return out
+
+
+def webgpu_force_flags(angle_backend: str, *, gl_mode: str = "") -> List[str]:
+    """
+    Enable WebGPU for the autodetected (or requested) path.
+
+    - Desktop / Intel HD: forced hardware GPU flags + Mesa EGL (or retry mode).
+      Never SwiftShader / software raster. WebGPU stays on a hardware adapter.
     - Capable desktop GPUs: default Dawn adapter + native Vulkan when profile allows.
     - SwiftShader: Chromebook / no-GPU only.
     """
@@ -1112,67 +1215,56 @@ def webgpu_force_flags(angle_backend: str) -> List[str]:
         except Exception:
             intel_hd = False
 
+    # Desktop DRM hosts never accept a soft WebGPU adapter — abort soft silently.
+    desktop_hw = False
+    try:
+        desktop_hw = is_desktop_hardware_host() and backend != "swiftshader"
+    except Exception:
+        desktop_hw = False
+    if desktop_hw and backend == "swiftshader":
+        backend = "gl"
+
     adapter = "default"
     enable_vk = False
-    if backend == "swiftshader":
+    if backend == "swiftshader" and not desktop_hw and not intel_hd:
         adapter = "swiftshader"
         enable_vk = True  # SwiftShader Vulkan ICD
     elif intel_hd or (prof and not prof.enable_vulkan and backend == "gl"):
         adapter = (prof.webgpu_adapter if prof and prof.webgpu_adapter else "opengles")
-        if adapter == "default":
+        if adapter in ("", "default", "swiftshader"):
             adapter = "opengles"
         enable_vk = False
     elif backend == "gl":
         adapter = (prof.webgpu_adapter if prof and prof.webgpu_adapter else "opengles")
+        if adapter == "swiftshader":
+            adapter = "opengles"
         enable_vk = False
     else:
         adapter = (prof.webgpu_adapter if prof and prof.webgpu_adapter else "default")
+        if desktop_hw and adapter == "swiftshader":
+            adapter = "default"
         enable_vk = bool(prof.enable_vulkan) if prof else has_usable_vulkan()
 
-    desktop_hw = False
-    try:
-        desktop_hw = (
-            is_desktop_host()
-            and not is_chromebook()
-            and backend != "swiftshader"
-            and not is_appliance_os()
-            and not is_gbm_only()
-        )
-    except Exception:
-        desktop_hw = False
-
-    if intel_hd:
-        # Firefox-like GL path on Intel HD: OpenGLES Dawn, no Vulkan feature bits.
-        # (Vulkan feature disables are merged into --disable-features in build_launch_args.)
-        flags = [
-            "--enable-unsafe-webgpu",
-            "--ignore-gpu-blocklist",
-            "--enable-gpu",
-            "--enable-gpu-rasterization",
-            "--enable-zero-copy",
-            f"--use-webgpu-adapter={adapter}",
-            "--use-gl=angle",
-            "--use-angle=gl",
-            "--disable-vulkan",
-            "--disable-gpu-driver-bug-workarounds",
-        ]
-        return flags
-
-    if desktop_hw:
-        flags = [
-            "--enable-unsafe-webgpu",
-            "--ignore-gpu-blocklist",
-            "--enable-gpu",
-            "--enable-gpu-rasterization",
-            "--enable-zero-copy",
-            f"--use-webgpu-adapter={adapter}",
-        ]
-        if enable_vk and adapter == "default":
-            flags.extend(["--enable-vulkan", "--use-vulkan=native"])
+    mode = (gl_mode or "").strip().lower()
+    force_egl = intel_hd or backend == "gl" or not enable_vk
+    if not mode:
+        if force_egl and (intel_hd or desktop_hw):
+            mode = "egl"
         elif backend == "gl":
-            # Hardware GL Dawn — never pin ANV
-            flags.extend(["--use-gl=angle", "--use-angle=gl", "--disable-vulkan"])
-        return flags
+            mode = "angle-gl"
+
+    if intel_hd or desktop_hw:
+        flags = [
+            "--enable-unsafe-webgpu",
+            f"--use-webgpu-adapter={adapter}",
+        ]
+        flags.extend(forced_hardware_gpu_flags())
+        if force_egl:
+            flags.append("--disable-vulkan")
+            flags = apply_gl_mode_flags(flags, mode or "egl")
+        elif enable_vk and adapter == "default":
+            flags.extend(["--enable-vulkan", "--use-vulkan=native"])
+        return strip_software_gpu_flags(flags)
 
     flags = [
         "--enable-unsafe-webgpu",
@@ -1198,17 +1290,18 @@ def webgpu_force_flags(angle_backend: str) -> List[str]:
         flags.extend(
             [
                 f"--use-webgpu-adapter={adapter}",
-                "--use-gl=angle",
-                "--use-angle=gl",
                 "--disable-vulkan",
+                "--disable-software-rasterizer",
             ]
         )
+        flags = apply_gl_mode_flags(flags, mode or "egl")
     else:
         flags.extend(
             [
                 "--use-webgpu-adapter=default",
                 "--enable-vulkan",
                 "--use-vulkan=native",
+                "--disable-software-rasterizer",
             ]
         )
     return flags
@@ -1929,6 +2022,7 @@ def build_launch_args(
     kiosk: bool = True,
     ozone: str = "x11",
     angle: str = "vulkan",
+    gl_mode: str = "",
 ) -> list:
     """
     LibreELEC cage = Wayland compositor (Vulkan/RADV).
@@ -1936,6 +2030,9 @@ def build_launch_args(
     Desktop Dell Chromebook / weak GPU: angle='swiftshader' forces software
     Vulkan ICD bundled with Chrome for Testing (VESA-like fallback) so WebGPU
     can still start without discrete GPU.
+
+    Desktop DRM / Intel HD: forced hardware Mesa EGL (gl_mode=egl|desktop|angle-gl).
+    Soft ANGLE / SwiftShader are never selected on those hosts.
     """
     ensure_chrome_gpu_prefs()
     # Always keep SwiftShader libs on disk (Chromebook / soft fallback).
@@ -1956,33 +2053,37 @@ def build_launch_args(
     if host_prof and host_prof.name in ("intel_hd", "libreelec_intel_hd"):
         if angle_backend == "vulkan":
             angle_backend = "gl"
-    use_soft = angle_backend == "swiftshader"
+    intel_hd = bool(
+        host_prof and host_prof.name in ("intel_hd", "libreelec_intel_hd")
+    ) or (angle_backend != "swiftshader" and is_intel_hd_class())
+    desktop_hw = is_desktop_hardware_host()
+    # Desktop DRM / Intel HD: never honor soft ANGLE — force GL hardware path.
+    if (desktop_hw or intel_hd) and angle_backend == "swiftshader":
+        angle_backend = "gl"
+    use_soft = angle_backend == "swiftshader" and not desktop_hw and not intel_hd
     use_vk = angle_backend == "vulkan" and not (
         host_prof and not host_prof.enable_vulkan
-    )
+    ) and not intel_hd
     use_gl = angle_backend in ("gl", "opengl") or (
         host_prof is not None and host_prof.angle == "gl" and not use_soft
-    )
+    ) or intel_hd
     if use_gl:
         angle_backend = "gl"
         use_vk = False
-    intel_hd = bool(
-        host_prof and host_prof.name in ("intel_hd", "libreelec_intel_hd")
-    ) or (not use_soft and is_intel_hd_class())
-    # Prefer Vulkan ANGLE on capable GPUs; soft = SwiftShader WebGPU path only.
+    # Prefer Vulkan on capable GPUs; soft = SwiftShader WebGPU path only.
     # Soft/Chromebook: skip CanvasOopRasterization / RawDraw — they burn CPU.
     # IMPORTANT: do NOT fold needs_software_gpu() into soft_or_weak when the
     # caller already chose vulkan/gl — a flaky DRM probe used to disable GPU
     # rasterization on Fedora desktops.
-    soft_or_weak = use_soft or is_chromebook()
-    # Desktop display: never enable RawDraw / ANGLE feature soup.
-    desktop_hw = (
-        is_desktop_host()
-        and not use_soft
-        and not is_chromebook()
-        and not is_appliance_os()
-        and not is_gbm_only()
-    )
+    soft_or_weak = use_soft or (is_chromebook() and not desktop_hw)
+    # Resolved GL mode for hardware GL hosts (autodetect applies egl by default).
+    # Vulkan desktop keeps Chrome's native GL/Vulkan pairing — do not force EGL.
+    resolved_gl = (gl_mode or "").strip().lower()
+    if not resolved_gl:
+        if intel_hd or use_gl or (desktop_hw and not use_vk):
+            resolved_gl = hardware_gl_modes(intel_hd=intel_hd)[0]
+        else:
+            resolved_gl = ""
     # Hardware GL / Intel HD: do NOT enable UnsafeSwiftShader or Vulkan features.
     if desktop_hw or intel_hd:
         gpu_features = "WebGPU,WebGPUService"
@@ -2102,33 +2203,14 @@ def build_launch_args(
         "--use-mock-keychain",
         "--check-for-update-interval=31536000",
     ]
-    if intel_hd:
-        # Intel HD: ANGLE GL + Dawn OpenGLES (flags also come from webgpu_force_flags).
-        args.extend(
-            [
-                "--disable-gpu-sandbox",
-                "--use-gl=angle",
-                "--use-angle=gl",
-                "--enable-native-gpu-memory-buffers",
-            ]
-        )
-    elif desktop_hw and use_vk:
-        # Capable desktop GPU: native path, Vulkan WebGPU via force flags.
-        args.extend(
-            [
-                "--disable-gpu-sandbox",
-                "--enable-native-gpu-memory-buffers",
-            ]
-        )
-    elif desktop_hw and use_gl:
-        args.extend(
-            [
-                "--disable-gpu-sandbox",
-                "--use-gl=angle",
-                "--use-angle=gl",
-                "--enable-native-gpu-memory-buffers",
-            ]
-        )
+    if intel_hd or desktop_hw:
+        # Forced hardware path: always require GPU process / HW compositing.
+        args.append("--disable-gpu-sandbox")
+        for flag in forced_hardware_gpu_flags():
+            if flag not in args:
+                args.append(flag)
+        if resolved_gl:
+            args = apply_gl_mode_flags(args, resolved_gl)
     else:
         args.extend(
             [
@@ -2138,18 +2220,22 @@ def build_launch_args(
             ]
         )
     # WebGPU enable flags (Vulkan / GL OpenGLES / SwiftShader) — never omit.
-    for flag in webgpu_force_flags(angle_backend):
+    for flag in webgpu_force_flags(angle_backend, gl_mode=resolved_gl):
         key = flag.split("=", 1)[0]
         if flag in args:
             continue
         if any(a == key or a.startswith(key + "=") for a in args):
+            # Prefer later HW gl_mode / adapter from force flags when keys collide.
+            if key in ("--use-gl", "--use-angle", "--use-webgpu-adapter"):
+                args = [a for a in args if not (a == key or a.startswith(key + "="))]
+                args.append(flag)
             continue
         # Strip conflicting vulkan enables when Intel HD / GL profile wins.
         if intel_hd or not use_vk:
             if key in ("--enable-vulkan", "--use-vulkan") or flag.startswith("--use-vulkan="):
                 continue
         args.append(flag)
-    if intel_hd or not use_vk:
+    if intel_hd or desktop_hw or not use_vk:
         args = [
             a
             for a in args
@@ -2161,9 +2247,17 @@ def build_launch_args(
             )
             and not a.startswith("--use-vulkan=")
         ]
-        # Ensure disable-vulkan present once
-        if "--disable-vulkan" not in args and not use_soft:
+        # Ensure disable-vulkan present once on GL / Intel HD
+        if "--disable-vulkan" not in args and not use_soft and (intel_hd or use_gl or not use_vk):
             args.append("--disable-vulkan")
+    if desktop_hw or intel_hd:
+        args = strip_software_gpu_flags(args)
+        # Re-apply chosen hardware GL mode after strip / merges (GL path only).
+        if resolved_gl:
+            args = apply_gl_mode_flags(args, resolved_gl)
+        for flag in forced_hardware_gpu_flags():
+            if flag not in args:
+                args.append(flag)
     if soft_or_weak:
         # Pace frames — uncapped SwiftShader burns CPU and freeroam feels like 1 FPS
         # while the site FPS counter still reports ~50+. Keep vsync / frame limit ON.
@@ -2199,14 +2293,15 @@ def build_launch_args(
             )
         ]
     else:
-        args.extend(
-            [
-                "--enable-gpu-rasterization",
-                "--enable-zero-copy",
-                "--enable-accelerated-2d-canvas",
-                "--enable-accelerated-video-decode",
-            ]
-        )
+        for flag in (
+            "--enable-gpu-rasterization",
+            "--enable-zero-copy",
+            "--enable-accelerated-2d-canvas",
+            "--enable-accelerated-video-decode",
+            "--disable-software-rasterizer",
+        ):
+            if flag not in args:
+                args.append(flag)
     # --enable-vulkan / --use-webgpu-adapter* come from webgpu_force_flags above.
     if use_soft:
         # Chromebook / MX: NEVER --in-process-gpu — deadlocks SwiftShader WebGPU
@@ -2220,10 +2315,12 @@ def build_launch_args(
         args.append(f"--ozone-platform={ozone}")
         if wayland:
             args.append("--ozone-platform-hint=wayland")
-    # Stash soft / intel_hd mode for start_chrome env
+    # Stash soft / intel_hd / gl_mode for start_chrome env + launcher retry
     try:
         args._nfsu2_soft = use_soft  # type: ignore[attr-defined]
         args._nfsu2_intel_hd = bool(intel_hd)  # type: ignore[attr-defined]
+        args._nfsu2_desktop_hw = bool(desktop_hw or intel_hd)  # type: ignore[attr-defined]
+        args._nfsu2_gl_mode = resolved_gl or ""  # type: ignore[attr-defined]
         args._nfsu2_profile = getattr(host_prof, "name", "") if host_prof else ""  # type: ignore[attr-defined]
     except Exception:
         pass
@@ -2366,14 +2463,28 @@ def start_chrome(args: list, env: Optional[dict] = None) -> subprocess.Popen:
         run_env["ANGLE_DEFAULT_PLATFORM"] = "swiftshader"
         run_env["CHROME_HEADLESS"] = "0"
     elif intel_hd or (host_prof and not host_prof.enable_vulkan):
-        # Intel HD / GL profile: do NOT pin ANV — Dawn must stay on OpenGLES.
+        # Intel HD / GL profile: host Mesa EGL — never pin ANV or soft ICD.
         for key in ("VK_ICD_FILENAMES", "VK_DRIVER_FILES", "MESA_VK_DEVICE_SELECT"):
             run_env.pop(key, None)
-        run_env["ANGLE_DEFAULT_PLATFORM"] = "gl"
+        gl_mode = ""
+        try:
+            gl_mode = str(getattr(args, "_nfsu2_gl_mode", "") or "")
+        except Exception:
+            gl_mode = ""
+        if gl_mode in ("angle-gl", "angle_gl", "gl"):
+            run_env["ANGLE_DEFAULT_PLATFORM"] = "gl"
+        else:
+            # EGL / desktop GL — do not force ANGLE soft platform.
+            run_env.pop("ANGLE_DEFAULT_PLATFORM", None)
         run_env.pop("LIBGL_ALWAYS_SOFTWARE", None)
         run_env.pop("GALLIUM_DRIVER", None)
+        run_env.pop("CHROME_HEADLESS", None)
+        # Prefer host Mesa vendor libs over any shim.
+        run_env.setdefault("__GLX_VENDOR_LIBRARY_NAME", "mesa")
+        run_env.setdefault("VK_LOADER_DRIVERS_DISABLE", "libvulkan_lvp*")
         xbmc.log(
-            f"[nfsu2] GL/OpenGLES WebGPU path profile={getattr(host_prof,'name', 'intel_hd')}",
+            f"[nfsu2] forced HW GPU path profile={getattr(host_prof,'name', 'intel_hd')} "
+            f"gl_mode={gl_mode or 'egl'}",
             xbmc.LOGINFO,
         )
     else:
@@ -2404,6 +2515,10 @@ def start_chrome(args: list, env: Optional[dict] = None) -> subprocess.Popen:
                 run_env.setdefault("ANGLE_DEFAULT_PLATFORM", "vulkan")
         run_env.pop("LIBGL_ALWAYS_SOFTWARE", None)
         run_env.pop("GALLIUM_DRIVER", None)
+        run_env.pop("CHROME_HEADLESS", None)
+        if is_desktop_hardware_host():
+            run_env.setdefault("__GLX_VENDOR_LIBRARY_NAME", "mesa")
+            run_env.setdefault("VK_LOADER_DRIVERS_DISABLE", "libvulkan_lvp*")
     if not run_env.get("DISPLAY") and has_x11() and os.path.isdir("/tmp/.X11-unix"):
         try:
             for name in sorted(os.listdir("/tmp/.X11-unix")):

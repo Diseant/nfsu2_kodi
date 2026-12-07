@@ -104,6 +104,29 @@ def clear_last_error() -> None:
         pass
 
 
+def write_last_error(text: str) -> str:
+    """Persist a loud failure for Runtime → Show last game error."""
+    path = last_error_path()
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write((text or "").strip() + "\n")
+        return path
+    except OSError:
+        return ""
+
+
+def append_engine_log(line: str) -> None:
+    """Append one line to engine/engine.log (GPU verification, profile, …)."""
+    path = engine_log_path()
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write((line or "").rstrip() + "\n")
+    except OSError:
+        pass
+
+
 def ensure_backend() -> str:
     return runtime.ensure_runtime()
 

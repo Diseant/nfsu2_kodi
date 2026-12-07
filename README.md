@@ -2,7 +2,7 @@
 
 Universal Kodi launcher for the official **[nfsu2.xyz](https://nfsu2.xyz)** WebGPU client.
 
-The add-on downloads **Chrome for Testing** (CFT) into `addon_data/runtime`, covers the marketing lobby with a splash, then enters freeroam. On LibreELEC / CoreELEC Generic it uses a full-screen **DRM handoff** (not a browser window beside Kodi). On desktop Linux it **autodetects** GPU/OS (Intel HD → GL/OpenGLES WebGPU; Iris/AMD/NVIDIA → host Vulkan) and may prefer system Chrome when that path is healthier than CFT.
+The add-on downloads **Chrome for Testing** (CFT) into `addon_data/runtime`, covers the marketing lobby with a splash, then enters freeroam. On LibreELEC / CoreELEC Generic it uses a full-screen **DRM handoff** (not a browser window beside Kodi). On desktop Linux it **autodetects** GPU/OS (Intel HD → forced Mesa EGL + OpenGLES WebGPU; Iris/AMD/NVIDIA → host Vulkan) and prefers system Chrome with host Mesa — never SwiftShader on DRM desktops.
 
 | | |
 |---|---|
@@ -24,7 +24,7 @@ Polish docs (optional): [`docs/`](docs/) (install/usage still bilingual where no
 | Game source | Official **nfsu2.xyz** (WebGPU) |
 | Runtime | Chrome for Testing → `userdata/addon_data/plugin.program.nfsu2/runtime/` (or validated system Chrome on desktop) |
 | LibreELEC / CoreELEC | Play = full-screen DRM: stop Kodi → **cage (GBM)** + WebGPU runtime → restore Kodi |
-| Desktop Linux | Chrome window / kiosk (X11 / Wayland), host Mesa Vulkan when available |
+| Desktop Linux | Chrome window / kiosk (X11 / Wayland), forced host-GPU WebGPU (EGL/Vulkan) |
 | Windows / macOS | CFT under Kodi (no Linux DRM cage) |
 | UI | Plugin splash + Kodi menu (EN/PL) |
 

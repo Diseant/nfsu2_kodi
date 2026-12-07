@@ -19,7 +19,7 @@ import xbmc
 
 
 def _http_json(url: str, timeout: float = 5.0) -> Any:
-    req = Request(url, headers={"User-Agent": "plugin.program.nfsu2/1.7.47"})
+    req = Request(url, headers={"User-Agent": "plugin.program.nfsu2/1.7.48"})
     with urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
@@ -1869,7 +1869,9 @@ def probe_gpu(port: int, timeout: float = 20.0) -> str:
     }
   } catch (e) { out.gpuErr = String(e); }
   const r = ((out.renderer || '') + ' ' + (out.vendor || '') + ' ' + JSON.stringify(out.adapterInfo || {})).toLowerCase();
-  out.swiftshader = /swiftshader|llvmpipe|softpipe|microsoft basic render| lavapipe /.test(' ' + r + ' ');
+  out.swiftshader = /swiftshader|llvmpipe|softpipe|microsoft basic render|lavapipe|software rasterizer/.test(' ' + r + ' ');
+  out.hardware = !out.swiftshader && !!(out.renderer || out.adapter);
+  out.intel = /intel|mesa.*intel|\bi965\b|\biris\b|\bhud\b|\buhd\b/.test(' ' + r + ' ');
   return out;
 })()
 """
@@ -2119,7 +2121,7 @@ def _early_hide_js() -> str:
       + '@keyframes nfsu2pulse{0%,100%{opacity:.35}50%{opacity:1}}'
       + '#nfsu2-exit-modal{z-index:2147483647!important;cursor:none!important;}'
 
-    var COVER_CSS_VER = '1.7.47-overlay';
+    var COVER_CSS_VER = '1.7.48-overlay';
     var ensureCoverCss = function () {
       try {
         var st = document.getElementById('nfsu2-early-hide');

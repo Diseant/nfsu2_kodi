@@ -64,7 +64,7 @@ def _read_bundled_bootstrap_version(addon_path: Optional[str] = None) -> str:
             return ver
     except Exception:
         pass
-    return "1.7.47"
+    return "1.7.48"
 
 
 BOOTSTRAP_VERSION = _read_bundled_bootstrap_version()
@@ -560,19 +560,22 @@ def library_paths(addon_path: Optional[str] = None, chrome_binary: Optional[str]
         "/lib",
         "/lib/x86_64-linux-gnu",
     )
-    # Desktop + system Chrome/Chromium: do NOT inject chrome-deps or CFT lib dirs.
-    # Firefox-class WebGPU needs host Mesa (ANV/RADV) without Debian-shim shadowing.
-    if desktop_host and system_chrome:
-        for p in system_libs:
-            if p and os.path.isdir(p) and p not in parts:
-                parts.append(p)
-        return parts
-
     chrome_dir = ""
     if chrome_binary:
         cdir = os.path.dirname(os.path.abspath(chrome_binary))
         if os.path.isdir(cdir) and cdir not in ("/usr/bin", "/bin", "/usr/local/bin"):
             chrome_dir = cdir
+
+    # Desktop (system Chrome OR CFT): never inject chrome-deps — Debian shims
+    # shadow host Mesa i965/iris and force soft/crippled GL. Host libs only;
+    # CFT may still see its own binary dir after /usr/lib64.
+    if desktop_host:
+        for p in system_libs:
+            if p and os.path.isdir(p) and p not in parts:
+                parts.append(p)
+        if chrome_dir and not system_chrome and chrome_dir not in parts:
+            parts.append(chrome_dir)
+        return parts
 
     bundled = []
     if include_radv_lib:
@@ -585,20 +588,12 @@ def library_paths(addon_path: Optional[str] = None, chrome_binary: Optional[str]
             os.path.join(bin_dir(addon_path), "gbm-compat", "lib"),
         )
     )
-    # Desktop CFT: host Mesa FIRST, then chrome dir, then chrome-deps.
-    # Never put CFT/SwiftShader libs ahead of /usr/lib64 (shadows host Mesa).
     # LibreELEC/appliance: chrome-deps first (stock image has no GTK/NSS/Mesa VK).
-    if desktop_host:
-        candidates = list(system_libs)
-        if chrome_dir:
-            candidates.append(chrome_dir)
-        candidates.extend(bundled)
-    else:
-        candidates = []
-        if chrome_dir:
-            candidates.append(chrome_dir)
-        candidates.extend(bundled)
-        candidates.extend(system_libs)
+    candidates = []
+    if chrome_dir:
+        candidates.append(chrome_dir)
+    candidates.extend(bundled)
+    candidates.extend(system_libs)
     for p in candidates:
         if p and os.path.isdir(p) and p not in parts:
             parts.append(p)
@@ -613,24 +608,35 @@ def apply_ld_path(
     prefer_swiftshader: bool = False,
 ) -> dict:
     parts = library_paths(addon_path, chrome_binary)
-    # Desktop + system Chrome: prefer a clean host loader — drop inherited
-    # chrome-deps / CFT pins from the Kodi process environment.
-    desktop_system = False
+    # Desktop: prefer a clean host loader — drop inherited chrome-deps / soft
+    # pins entirely so Mesa i965/iris wins (system Chrome and desktop CFT).
+    desktop_clean = False
     try:
         from . import runtime as runtime_mod
 
-        desktop_system = (
-            bool(runtime_mod.is_desktop_host())
-            and chrome_binary
-            and not runtime_mod.is_bundled_cft(chrome_binary)
-            and not runtime_mod.needs_software_gpu()
+        desktop_clean = bool(
+            runtime_mod.is_desktop_host()
+            or runtime_mod.has_x11()
+            or runtime_mod.has_wayland()
+        ) and not (
+            runtime_mod.is_appliance_os()
+            or runtime_mod.is_gbm_only()
+            or runtime_mod.needs_software_gpu()
         )
     except Exception:
-        desktop_system = False
-    if desktop_system:
-        # Only host lib dirs — never inherit plugin chrome-deps from parent env.
-        env["LD_LIBRARY_PATH"] = ":".join(parts) if parts else env.get("LD_LIBRARY_PATH", "")
-        if not parts:
+        desktop_clean = False
+    if desktop_clean:
+        # Only host (+ optional CFT binary dir) — never inherit chrome-deps.
+        cleaned = []
+        for p in parts:
+            low = (p or "").lower()
+            if "chrome-deps" in low or "swiftshader" in low:
+                continue
+            if p and p not in cleaned:
+                cleaned.append(p)
+        if cleaned:
+            env["LD_LIBRARY_PATH"] = ":".join(cleaned)
+        else:
             env.pop("LD_LIBRARY_PATH", None)
     else:
         prev = env.get("LD_LIBRARY_PATH", "")
