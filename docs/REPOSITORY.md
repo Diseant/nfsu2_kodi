@@ -1,43 +1,34 @@
-# Diseant Repository (zdalne / remote)
+# Diseant Repository
 
-Oficjalne **zdalne repozytorium Kodi** providera **Diseant**.
+Remote Kodi repository for Diseant add-ons.
 
 | | |
 |---|---|
-| **Źródło** | https://github.com/Diseant/nfsu2_kodi |
-| **Addon repo** | `repository.diseant` ≥ **1.0.1** |
-| **Indeks** | [`repo/addons.xml`](../repo/addons.xml) |
-| **Datadir** | `media.githubusercontent.com` (prawdziwe ZIP-y LFS, **nie** wskaźniki) |
+| Source | https://github.com/Diseant/nfsu2_kodi |
+| Repository add-on | `repository.diseant` (≥ 1.0.1) |
+| Index | [`repo/addons.xml`](../repo/addons.xml) |
+| Datadir | `media.githubusercontent.com` (Git LFS binaries) |
 
-## Instalacja (Install from zip)
+## Install
 
-1. Pobierz paczkę: **`repository.diseant-1.0.1.zip`**
-   - z [Releases](https://github.com/Diseant/nfsu2_kodi/releases/tag/v1.7.40) albo po `./scripts/pack_repo.sh`
-2. W Kodi: **Add-ons → ⋮ → Install from zip file** → wskaż zip.
-3. Potem: **Install from repository → Diseant Repository → Program add-ons** → **Underground 2 Revived**.
+1. Download [`repository.diseant-1.0.1.zip`](https://github.com/Diseant/nfsu2_kodi/releases/download/v1.7.40/repository.diseant-1.0.1.zip).
+2. In Kodi: **Add-ons → Install from zip file**.
+3. **Install from repository → Diseant Repository → Program add-ons → Underground 2 Revived**.
 
-Ważne: starsze `repository.diseant-1.0.0` wskazywało na `raw.githubusercontent.com` / `github.com/raw`, które dla plików LFS oddają **wskaźnik 133 B** zamiast ZIP-a — Kodi wtedy „nie widzi” dodatku albo instaluje pustkę. Od **1.0.1** datadir idzie przez `media.githubusercontent.com`.
+Remove `repository.diseant` 1.0.0 before installing 1.0.1. Version 1.0.0 used `raw.githubusercontent.com` as the datadir; that endpoint returns Git LFS pointer files instead of zip archives, so Kodi cannot install the add-on.
 
-Aktualizacje wtyczki idą przez to samo repozytorium (gdy pojawi się nowszy wpis w `repo/addons.xml`).
-
-## Budowa lokalna
+## Build
 
 ```bash
 git lfs install && git lfs pull
-./scripts/pack_repo.sh          # wersja z addon.xml
-./scripts/pack_repo.sh 1.7.39   # wymuszenie wersji pluginu
+./scripts/pack_repo.sh
+./scripts/pack_repo.sh 1.7.40   # optional version override
 ```
 
-Wynik:
+| Output | Role |
+|--------|------|
+| `repository.diseant-<ver>.zip` | Install-from-zip package for the remote repository |
+| `plugin.program.nfsu2-<ver>.zip` | Direct add-on package (includes bootstrap tarballs) |
+| `repo/` | Remote tree: `addons.xml`, checksum, and add-on zips |
 
-| Plik | Rola |
-|------|------|
-| `repository.diseant-<ver>.zip` | Paczka „Install from zip” włączająca zdalne repo |
-| `plugin.program.nfsu2-<ver>.zip` | Pełny zip wtyczki (z binarkami bootstrap) |
-| `repo/` | Drzewo zdalne: `addons.xml`, `addons.xml.md5`, zipy addonów |
-
-`repo/plugin.program.nfsu2/*.zip` jest w **Git LFS** (duży artefakt).
-
-## English
-
-Install `repository.diseant-*.zip` via Kodi’s “Install from zip”, then install **Underground 2 Revived** from **Diseant Repository**. Rebuild the remote tree with `./scripts/pack_repo.sh` after bumping `plugin.program.nfsu2` / `repository.diseant` versions.
+Add-on zips under `repo/plugin.program.nfsu2/` are stored with Git LFS.
