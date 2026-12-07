@@ -96,22 +96,41 @@ def _copy_bundled(addon_path: str, dest: str) -> bool:
 
 def _extract_tarball(addon_path: str, dest: str) -> bool:
     tar_path = bundled_tarball(addon_path)
-    if not os.path.isfile(tar_path):
-        return False
+    try:
+        from . import bootstrap
+
+        tar_path = bootstrap.resolve_tarball(
+            os.path.join(addon_path, "resources", "bin"),
+            os.path.basename(tar_path) or "gbm-compat-x86_64.tar.gz",
+        )
+        if not bootstrap.is_usable_tarball(tar_path):
+            return False
+    except Exception:
+        if not os.path.isfile(tar_path):
+            return False
     parent = os.path.dirname(dest.rstrip(os.sep))
     os.makedirs(parent, exist_ok=True)
     if os.path.isdir(dest):
         shutil.rmtree(dest, ignore_errors=True)
-    with tarfile.open(tar_path, "r:gz") as tf:
-        tf.extractall(parent)
+    try:
+        with tarfile.open(tar_path, "r:gz") as tf:
+            tf.extractall(parent)
+    except (tarfile.TarError, OSError, EOFError):
+        return False
     _chmod_tree(dest)
     return _find_cage_in(dest) is not None
 
 
 def ensure(addon_path: Optional[str] = None) -> Tuple[bool, str]:
+    """
+    Locate cage for LibreELEC GBM handoff.
+    On non-x86_64, soft-fail with a clear reason so desktop/CFT paths can continue
+    (universal plugin — never hard-crash the menu because cage is LE x86_64 only).
+    """
     addon_path = addon_path or _addon_path_guess()
     if not is_supported_arch():
-        return False, f"arch:{platform.machine()}"
+        # Soft result — callers that need GBM treat ok=False; desktop ignores cage.
+        return False, f"arch-unsupported:{platform.machine()}"
 
     # Prefer versioned bootstrap (extracts tarballs into addon_data)
     try:
@@ -218,21 +237,54 @@ def prepare_env(
     else:
         env["LIBSEAT_BACKEND"] = "builtin"
 
-    # Mesa RADV from plugin bootstrap (LibreELEC has no stock Vulkan ICD).
+    # Mesa RADV from plugin bootstrap (LibreELEC AMD only — never pin on Intel/NVIDIA).
     try:
         from . import bootstrap as _bootstrap
 
         env = _bootstrap.apply_ld_path(env, addon_path, chrome_binary)
     except Exception:
         pass
-    # Prefer Vulkan/RADV for ANGLE + Dawn (site GPU check + freeroam WebGPU).
-    # SwiftShader libs stay on disk as Chrome's last-resort fallback.
+    # Prefer host Vulkan (ANV/RADV/NVIDIA) when ICD exists; else GL. Never soft.
+    # Vendor-select for AMD RADV cages and Intel ANV. Never force 1002:* on Intel.
     if os.path.exists("/dev/dri/renderD128"):
-        env["ANGLE_DEFAULT_PLATFORM"] = "vulkan"
-        env.setdefault("MESA_VK_DEVICE_SELECT", "1002:*")
+        try:
+            from . import runtime as runtime_mod
+
+            vendor = runtime_mod.primary_gpu_vendor()
+            angle = runtime_mod.preferred_angle()
+            has_vk = runtime_mod.has_usable_vulkan()
+            host_icd = runtime_mod.preferred_host_vulkan_icd()
+        except Exception:
+            vendor = ""
+            angle = "vulkan"
+            has_vk = True
+            host_icd = None
+        if angle == "swiftshader":
+            env["ANGLE_DEFAULT_PLATFORM"] = "swiftshader"
+        elif angle == "gl" or not has_vk:
+            env["ANGLE_DEFAULT_PLATFORM"] = "gl"
+        else:
+            env["ANGLE_DEFAULT_PLATFORM"] = "vulkan"
+        if host_icd and angle != "swiftshader":
+            env["VK_ICD_FILENAMES"] = host_icd
+            env["VK_DRIVER_FILES"] = host_icd
+        if vendor == "amd" or (
+            not vendor
+            and (
+                "radeon_icd" in (env.get("VK_ICD_FILENAMES") or "")
+                or "vulkan-radeon" in (env.get("VK_ICD_FILENAMES") or "")
+            )
+        ):
+            env.setdefault("MESA_VK_DEVICE_SELECT", "1002:*")
+        elif vendor == "intel":
+            env["MESA_VK_DEVICE_SELECT"] = "8086:*"
+        else:
+            env.pop("MESA_VK_DEVICE_SELECT", None)
 
     env.pop("DISPLAY", None)
     env.pop("WAYLAND_DISPLAY", None)
+    env.setdefault("WLR_NO_HARDWARE_CURSORS", "1")
+    env.setdefault("XCURSOR_SIZE", "1")
     env["HOME"] = env.get("HOME") or (
         "/storage" if os.path.isdir("/storage") else os.path.expanduser("~")
     )
@@ -328,6 +380,8 @@ export LD_LIBRARY_PATH={q(ld)}
 export WLR_RENDERER={q(wlr)}
 export WLR_LIBINPUT_NO_DEVICES=0
 export LIBSEAT_BACKEND={q(seat)}
+export WLR_NO_HARDWARE_CURSORS=1
+export XCURSOR_SIZE=1
 unset DISPLAY
 unset WAYLAND_DISPLAY
 

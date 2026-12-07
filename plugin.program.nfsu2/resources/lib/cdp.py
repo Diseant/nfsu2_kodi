@@ -19,7 +19,7 @@ import xbmc
 
 
 def _http_json(url: str, timeout: float = 5.0) -> Any:
-    req = Request(url, headers={"User-Agent": "plugin.program.nfsu2/1.4"})
+    req = Request(url, headers={"User-Agent": "plugin.program.nfsu2/1.7.46"})
     with urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
@@ -419,9 +419,15 @@ _INJECT_JS = r"""
     st.textContent = `
       html.nfsu2-gameonly, html.nfsu2-gameonly body {
         background: #000 !important; margin: 0 !important; overflow: hidden !important;
-        cursor: none !important;
+        cursor: none !important; overscroll-behavior: none !important;
+        scrollbar-width: none !important; -ms-overflow-style: none !important;
       }
-      html.nfsu2-gameonly, html.nfsu2-gameonly * { cursor: none !important; }
+      html.nfsu2-gameonly::-webkit-scrollbar, html.nfsu2-gameonly body::-webkit-scrollbar,
+      html.nfsu2-gameonly *::-webkit-scrollbar {
+        display: none !important; width: 0 !important; height: 0 !important;
+      }
+      html.nfsu2-gameonly, html.nfsu2-gameonly *,
+      html.nfsu2-gameonly *::before, html.nfsu2-gameonly *::after { cursor: none !important; }
       html.nfsu2-gameonly canvas,
       html.nfsu2-gameonly #game,
       html.nfsu2-gameonly .game,
@@ -513,12 +519,15 @@ _INJECT_JS = r"""
         opacity: 0 !important; width: 240px !important; height: 80px !important;
       }
       html:not(.nfsu2-ingame) #nfsu2-blackout {
-        position: fixed !important; inset: 0 !important; background: #0d0d0d !important;
+        position: fixed !important; inset: 0 !important; background: #000 !important;
         z-index: 2147483645 !important; pointer-events: none !important;
-        opacity: 1 !important; display: block !important;
+        opacity: 1 !important; display: block !important; visibility: visible !important;
+        overflow: hidden !important; cursor: none !important;
       }
       html:not(.nfsu2-ingame) #nfsu2-splash {
-        visibility: visible !important; opacity: 1 !important; pointer-events: none !important;
+        position: fixed !important; inset: 0 !important; z-index: 2147483646 !important;
+        visibility: visible !important; opacity: 1 !important; pointer-events: all !important;
+        background: #000 !important; overflow: hidden !important; cursor: none !important;
       }
       #nfsu2-splash.nfsu2-fade { opacity: 0 !important; visibility: hidden !important; }
       /* Never cover freeroam / site menus with leftover splash or blackout */
@@ -1820,7 +1829,7 @@ def probe_gpu(port: int, timeout: float = 20.0) -> str:
         # Prefer JS WebGPU + WebGL renderer string over navigating chrome://gpu
         expr = r"""
 (async () => {
-  const out = { webgpu: !!navigator.gpu, renderer: null, vendor: null, adapter: null, swiftshader: false };
+  const out = { webgpu: !!navigator.gpu, renderer: null, vendor: null, adapter: null, swiftshader: false, backend: null };
   try {
     const c = document.createElement('canvas');
     const gl = c.getContext('webgl2') || c.getContext('webgl') || c.getContext('experimental-webgl');
@@ -1837,18 +1846,20 @@ def probe_gpu(port: int, timeout: float = 20.0) -> str:
   } catch (e) { out.glErr = String(e); }
   try {
     if (navigator.gpu) {
-      // SwiftShader often answers as low-power / default, not high-performance
-      let a = await navigator.gpu.requestAdapter({ powerPreference: 'low-power' });
-      if (!a) a = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+      // Desktop: prefer high-performance (Intel ANV / discrete) — low-power first
+      // previously selected weak / SwiftShader-class adapters on hybrid GPUs.
+      let a = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+      if (!a) a = await navigator.gpu.requestAdapter({ powerPreference: 'low-power' });
       if (!a) a = await navigator.gpu.requestAdapter();
       if (a) {
         out.adapter = true;
         try {
           const info = a.info || (a.requestAdapterInfo ? await a.requestAdapterInfo() : null);
           if (info) {
-            out.vendor = out.vendor || info.vendor || info.vendor || null;
+            out.vendor = out.vendor || info.vendor || null;
             out.renderer = out.renderer || info.device || info.description || null;
             out.adapterInfo = info;
+            out.backend = info.architecture || info.backend || null;
           }
         } catch (e2) { out.adapterInfoErr = String(e2); }
         out.features = a.features ? Array.from(a.features).slice(0, 12) : [];
@@ -1858,7 +1869,7 @@ def probe_gpu(port: int, timeout: float = 20.0) -> str:
     }
   } catch (e) { out.gpuErr = String(e); }
   const r = ((out.renderer || '') + ' ' + (out.vendor || '') + ' ' + JSON.stringify(out.adapterInfo || {})).toLowerCase();
-  out.swiftshader = /swiftshader|llvmpipe|softpipe|microsoft basic render/.test(r);
+  out.swiftshader = /swiftshader|llvmpipe|softpipe|microsoft basic render| lavapipe /.test(' ' + r + ' ');
   return out;
 })()
 """
@@ -1913,9 +1924,15 @@ def dismiss_chrome_noise(session: CDPSession) -> None:
                 if (!cs) {
                   cs = document.createElement('style');
                   cs.id = 'nfsu2-cursor-hide';
-                  cs.textContent = 'html,body,*{cursor:none!important;}';
-                  (document.head||document.documentElement).appendChild(cs);
+                  (document.documentElement||document.head).appendChild(cs);
                 }
+                cs.textContent = 'html,body{overflow:hidden!important;scrollbar-width:none!important;'
+                  + '-ms-overflow-style:none!important;cursor:none!important;}'
+                  + 'html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{'
+                  + 'display:none!important;width:0!important;height:0!important;}'
+                  + 'html,body,*,*::before,*::after{cursor:none!important;}';
+                try { document.documentElement.style.cursor = 'none'; } catch (e0) {}
+                try { if (document.body) document.body.style.cursor = 'none'; } catch (e1) {}
               } catch (eC) {}
               try {
                 document.querySelectorAll(
@@ -2010,12 +2027,19 @@ def _early_hide_js() -> str:
     var GAME_MENU_KEEP = '#settings,#sec-settings,#sec-home,#sec-online,#sec-graphics,#sec-game,'
       + '#sec-mods,#sec-controls,#pause,#menu,#map,#location,#confirm,dialog,[role="dialog"]';
     // Opaque splash on <html> covers lobby. Do NOT hide <body> — that zeros canvas.
-    var COVER_CSS = 'html,body{background:#000!important;margin:0!important;overflow:hidden!important;'
+    var COVER_CSS = 'html,body{background:#000!important;margin:0!important;padding:0!important;'
+      + 'overflow:hidden!important;height:100%!important;width:100%!important;'
+      + 'overscroll-behavior:none!important;scrollbar-width:none!important;-ms-overflow-style:none!important;'
       + 'cursor:none!important;}'
-      + 'html,body,*{cursor:none!important;}'
-      + 'html.nfsu2-cover,html.nfsu2-gameonly{background:#000!important;}'
-      + 'html.nfsu2-cover,html.nfsu2-cover *,html.nfsu2-ingame,html.nfsu2-ingame *,'
-      + 'html.nfsu2-gameonly,html.nfsu2-gameonly *{cursor:none!important;}'
+      + 'html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{'
+      + 'display:none!important;width:0!important;height:0!important;}'
+      + 'html,body,*,*::before,*::after{cursor:none!important;}'
+      + 'html.nfsu2-cover,html.nfsu2-gameonly{background:#000!important;overflow:hidden!important;'
+      + 'scrollbar-width:none!important;}'
+      + 'html.nfsu2-cover,html.nfsu2-cover *,html.nfsu2-cover *::before,html.nfsu2-cover *::after,'
+      + 'html.nfsu2-ingame,html.nfsu2-ingame *,html.nfsu2-ingame *::before,html.nfsu2-ingame *::after,'
+      + 'html.nfsu2-gameonly,html.nfsu2-gameonly *,html.nfsu2-gameonly *::before,html.nfsu2-gameonly *::after{'
+      + 'cursor:none!important;}'
       // While splash covers: hide lobby (not after .nfsu2-ingame)
       + 'html.nfsu2-cover:not(.nfsu2-ingame) #app,'
       + 'html.nfsu2-cover:not(.nfsu2-ingame) #page-nav,html.nfsu2-cover:not(.nfsu2-ingame) #cards,'
@@ -2033,13 +2057,15 @@ def _early_hide_js() -> str:
       + 'html.nfsu2-cover:not(.nfsu2-ingame) #vault,html.nfsu2-cover:not(.nfsu2-ingame) #login,'
       + 'html.nfsu2-cover:not(.nfsu2-ingame) #seed{'
       + 'visibility:hidden!important;opacity:0!important;pointer-events:none!important;}'
-      + 'html.nfsu2-cover:not(.nfsu2-ingame) #app{background:#000!important;}'
+      + 'html.nfsu2-cover:not(.nfsu2-ingame) #app{background:#000!important;overflow:hidden!important;}'
       + 'html.nfsu2-ingame #app{display:block!important;visibility:visible!important;opacity:1!important;'
-      + 'background:#000!important;position:fixed!important;inset:0!important;z-index:2!important;}'
+      + 'background:#000!important;position:fixed!important;inset:0!important;z-index:2!important;'
+      + 'overflow:hidden!important;scrollbar-width:none!important;}'
       // Canvas UNDER #app — z-index:2 on canvas buried pause/location menus
       + 'html.nfsu2-ingame canvas,html.nfsu2-ingame #game,html.nfsu2-ingame .game,html.nfsu2-ingame [data-game]{'
       + 'opacity:1!important;visibility:visible!important;position:fixed!important;inset:0!important;'
-      + 'width:100vw!important;height:100vh!important;z-index:0!important;display:block!important;background:#000!important;}'
+      + 'width:100vw!important;height:100vh!important;z-index:0!important;display:block!important;'
+      + 'background:#000!important;cursor:none!important;}'
       + 'html.nfsu2-ingame.nfsu2-menu-open canvas,html.nfsu2-ingame.nfsu2-menu-open #game,'
       + 'html.nfsu2-ingame.nfsu2-menu-open .game,html.nfsu2-ingame.nfsu2-menu-open [data-game]{'
       + 'pointer-events:none!important;}'
@@ -2059,18 +2085,21 @@ def _early_hide_js() -> str:
       + 'html.nfsu2-ingame #menu,html.nfsu2-ingame #map,html.nfsu2-ingame #location,html.nfsu2-ingame #confirm,'
       + 'html.nfsu2-ingame dialog,html.nfsu2-ingame [role="dialog"]{'
       + 'display:revert!important;visibility:visible!important;opacity:1!important;'
-      + 'pointer-events:auto!important;z-index:100!important;}'
+      + 'pointer-events:auto!important;z-index:100!important;cursor:none!important;}'
       + 'html.nfsu2-ingame #settings *,html.nfsu2-ingame dialog *,html.nfsu2-ingame [role="dialog"] *,'
       + 'html.nfsu2-ingame #confirm *,html.nfsu2-ingame #pause *,html.nfsu2-ingame #map *,'
       + 'html.nfsu2-ingame #location *,html.nfsu2-ingame #menu *{'
-      + 'visibility:visible!important;opacity:1!important;pointer-events:auto!important;}'
-      + '#nfsu2-exit-modal,#nfsu2-hud{visibility:visible!important;opacity:1!important;pointer-events:auto!important;z-index:2147483647!important;}'
-      + 'html:not(.nfsu2-ingame) #nfsu2-blackout{position:fixed!important;inset:0!important;z-index:2147483645!important;display:block!important;'
-      + 'background:#000!important;opacity:1!important;visibility:visible!important;pointer-events:none!important;}'
-      + 'html:not(.nfsu2-ingame) #nfsu2-splash{position:fixed!important;inset:0!important;z-index:2147483646!important;display:flex!important;'
-      + 'align-items:center!important;justify-content:center!important;'
+      + 'visibility:visible!important;opacity:1!important;pointer-events:auto!important;cursor:none!important;}'
+      + '#nfsu2-exit-modal,#nfsu2-hud{visibility:visible!important;opacity:1!important;pointer-events:auto!important;'
+      + 'z-index:2147483647!important;cursor:none!important;}'
+      + 'html:not(.nfsu2-ingame) #nfsu2-blackout{position:fixed!important;inset:0!important;z-index:2147483645!important;'
+      + 'display:block!important;background:#000!important;opacity:1!important;visibility:visible!important;'
+      + 'pointer-events:none!important;overflow:hidden!important;cursor:none!important;}'
+      + 'html:not(.nfsu2-ingame) #nfsu2-splash{position:fixed!important;inset:0!important;z-index:2147483646!important;'
+      + 'display:flex!important;align-items:center!important;justify-content:center!important;'
       + 'background:#000!important;opacity:1!important;visibility:visible!important;pointer-events:all!important;'
-      + 'cursor:none!important;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif!important;'
+      + 'overflow:hidden!important;cursor:none!important;'
+      + 'font-family:"Helvetica Neue",Helvetica,Arial,sans-serif!important;'
       + 'transition:opacity .5s ease!important;}'
       + '#nfsu2-splash .nfsu2-splash-inner{display:flex!important;flex-direction:column!important;'
       + 'align-items:center!important;justify-content:center!important;width:min(90vw,720px)!important;'
@@ -2088,8 +2117,9 @@ def _early_hide_js() -> str:
       + '#nfsu2-splash .nfsu2-tag{margin-top:18px!important;color:#8a8a8a!important;font-size:13px!important;'
       + 'font-style:italic!important;letter-spacing:.08em!important;visibility:visible!important;}'
       + '@keyframes nfsu2pulse{0%,100%{opacity:.35}50%{opacity:1}}'
-      + '#nfsu2-exit-modal{z-index:2147483647!important;}'
+      + '#nfsu2-exit-modal{z-index:2147483647!important;cursor:none!important;}'
 
+    var COVER_CSS_VER = '1.7.46-overlay';
     var ensureCoverCss = function () {
       try {
         var st = document.getElementById('nfsu2-early-hide');
@@ -2098,9 +2128,11 @@ def _early_hide_js() -> str:
           st.id = 'nfsu2-early-hide';
           (document.documentElement || document).appendChild(st);
         }
-        if (st.getAttribute('data-css') !== '1.7.38') {
+        // Refresh only when version drifts — rewriting textContent every tick
+        // forces style recalc and tanks freeroam to ~1 FPS under CDP hammering.
+        if (st.getAttribute('data-css') !== COVER_CSS_VER || !st.textContent) {
           st.textContent = COVER_CSS;
-          st.setAttribute('data-css', '1.7.38');
+          st.setAttribute('data-css', COVER_CSS_VER);
         }
         // Keep style on <html> so body SPA swaps cannot remove it
         if (st.parentNode !== document.documentElement && document.documentElement) {
@@ -2115,9 +2147,13 @@ def _early_hide_js() -> str:
         var html = document.documentElement;
         if (!html) return;
         html.classList.add('nfsu2-gameonly', 'nfsu2-cover');
-        html.style.background = '#0d0d0d';
+        html.style.background = '#000';
+        html.style.overflow = 'hidden';
+        html.style.cursor = 'none';
         if (document.body) {
-          document.body.style.background = '#0d0d0d';
+          document.body.style.background = '#000';
+          document.body.style.overflow = 'hidden';
+          document.body.style.cursor = 'none';
         }
         ensureCoverCss();
         var mount = function (el) {
@@ -2133,14 +2169,17 @@ def _early_hide_js() -> str:
         var sp = document.getElementById('nfsu2-splash');
         if (sp && window.__nfsu2SplashReady) {
           mount(sp);
+          // Remount order: blackout under splash so no chrome peeks through gaps
+          try { if (bo.parentNode === html) html.appendChild(bo); } catch (eOrd0) {}
+          try { if (sp.parentNode === html) html.appendChild(sp); } catch (eOrd1) {}
           if (!window.__nfsu2RealGame && !window.__nfsu2SplashFading) {
             try { sp.classList.remove('nfsu2-fade'); } catch (eF) {}
             // Keep inline fallback styles — clearing cssText broke the loader when CSS lag
             sp.style.cssText = 'position:fixed;inset:0;z-index:2147483646;display:flex;'
               + 'align-items:center;justify-content:center;background:#000;opacity:1;visibility:visible;'
-              + 'pointer-events:all;cursor:none;font-family:Helvetica,Arial,sans-serif';
+              + 'pointer-events:all;cursor:none;overflow:hidden;font-family:Helvetica,Arial,sans-serif';
             bo.style.cssText = 'position:fixed;inset:0;z-index:2147483645;display:block;background:#000;'
-              + 'opacity:1;visibility:visible;pointer-events:none';
+              + 'opacity:1;visibility:visible;pointer-events:none;overflow:hidden;cursor:none';
             var ld = sp.querySelector('.nfsu2-loading');
             if (ld) ld.textContent = ld.textContent || 'Loading';
           }
@@ -2173,7 +2212,15 @@ def _early_hide_js() -> str:
           inner.appendChild(ld);
           sp.appendChild(inner);
         }
+        // Inline styles first — CSS sheet can lag a frame on soft GPU / SPA navigations
+        bo.style.cssText = 'position:fixed;inset:0;z-index:2147483645;display:block;background:#000;'
+          + 'opacity:1;visibility:visible;pointer-events:none;overflow:hidden;cursor:none';
+        sp.style.cssText = 'position:fixed;inset:0;z-index:2147483646;display:flex;'
+          + 'align-items:center;justify-content:center;background:#000;opacity:1;visibility:visible;'
+          + 'pointer-events:all;cursor:none;overflow:hidden;font-family:Helvetica,Arial,sans-serif';
         mount(sp);
+        try { if (bo.parentNode === html) html.appendChild(bo); } catch (eOrd2) {}
+        try { if (sp.parentNode === html) html.appendChild(sp); } catch (eOrd3) {}
         window.__nfsu2SplashReady = true;
       } catch (e) {}
     };
@@ -2220,6 +2267,7 @@ def _early_hide_js() -> str:
     window.__nfsu2SyncMenuClass = function () {
       try {
         var open = !!(window.__nfsu2GameMenuOpen && window.__nfsu2GameMenuOpen());
+        window.__nfsu2MenuOpenLatched = open;
         document.documentElement.classList.toggle('nfsu2-menu-open', open);
         if (open && window.__nfsu2RevealGameMenus) window.__nfsu2RevealGameMenus();
       } catch (e) {}
@@ -2255,23 +2303,35 @@ def _early_hide_js() -> str:
     // If a thinner binder already ran, still continue so FadeSplash / Hud / timers install.
     // Early return here previously left a broken loader (splash without fade handlers).
     var _reentry = !!window.__nfsu2EarlyHideInstalled;
+    var _handlersReady = !!(window.__nfsu2FadeSplash && window.__nfsu2NukeSiteChrome);
     window.__nfsu2EarlyHideInstalled = true;
-    if (_reentry) {
+    if (_reentry && _handlersReady) {
+      // Lightweight reentry: handlers already installed — never remount splash/CSS.
+      // Full rebuild on every CDP evaluate was a desktop 1 FPS root cause.
       try {
         ensureCoverCss();
-        if (!window.__nfsu2RealGame) {
-          document.documentElement.classList.add('nfsu2-gameonly', 'nfsu2-cover');
-          window.__nfsu2SplashReady = false; // force splash rebuild
-          ensureSplash();
+        if (window.__nfsu2RealGame) {
+          try { window.__nfsu2NukeSiteChrome(); } catch (eN) {}
+          return 'reentry-ingame';
         }
-        window.__nfsu2NukeSiteChrome();
+        document.documentElement.classList.add('nfsu2-gameonly', 'nfsu2-cover');
+        try { window.__nfsu2NukeSiteChrome(); } catch (eN2) {}
+        return 'reentry-cover';
       } catch (eR) {}
     }
-    window.__nfsu2RequireLogin = true;
-    window.__nfsu2LoggedIn = false;
-    window.__nfsu2HoldVault = true; // until inject clears after vault
-    window.__nfsu2CoverUntilGame = true; // NEVER uncover until freeroam — even after vault
-    document.documentElement.style.background = '#0d0d0d';
+    // First install (or thin binder without FadeSplash) — full setup once.
+    // Do NOT reset login/vault latches on a partial reentry that still needs handlers.
+    if (!_reentry) {
+      window.__nfsu2RequireLogin = true;
+      window.__nfsu2LoggedIn = false;
+      window.__nfsu2HoldVault = true; // until inject clears after vault
+      window.__nfsu2CoverUntilGame = true; // NEVER uncover until freeroam
+    } else {
+      window.__nfsu2CoverUntilGame = window.__nfsu2CoverUntilGame !== false;
+    }
+    document.documentElement.style.background = '#000';
+    document.documentElement.style.overflow = 'hidden';
+    document.documentElement.style.cursor = 'none';
     document.documentElement.style.color = 'transparent';
     document.documentElement.classList.add('nfsu2-gameonly', 'nfsu2-cover');
     ensureCoverCss();
@@ -2374,7 +2434,7 @@ def _early_hide_js() -> str:
                   if (window.__nfsu2NukeSiteChrome) window.__nfsu2NukeSiteChrome();
                   if (window.__nfsu2SyncMenuClass) window.__nfsu2SyncMenuClass();
                 } catch (eG) {}
-              }, 3500);
+              }, 8000);
             }
             return;
           }
@@ -2404,7 +2464,7 @@ def _early_hide_js() -> str:
         try { if (window.__nfsu2BgStart) { clearInterval(window.__nfsu2BgStart); window.__nfsu2BgStart = null; } } catch (e) {}
         try { if (window.__nfsu2EarlyObs) window.__nfsu2EarlyObs.disconnect(); } catch (e) {}
         try { if (window.__nfsu2SplashRAF) cancelAnimationFrame(window.__nfsu2SplashRAF); } catch (e) {}
-        // Soft marketing re-hide after freeroam (lobby SPA can return) — never touches menus
+        // Soft marketing re-hide after freeroam — slow interval (never per-frame)
         if (!window.__nfsu2LobbyGuard) {
           window.__nfsu2LobbyGuard = setInterval(function () {
             try {
@@ -2412,7 +2472,7 @@ def _early_hide_js() -> str:
               if (window.__nfsu2NukeSiteChrome) window.__nfsu2NukeSiteChrome();
               if (window.__nfsu2SyncMenuClass) window.__nfsu2SyncMenuClass();
             } catch (eG) {}
-          }, 3500);
+          }, 8000);
         }
         var sp = document.getElementById('nfsu2-splash');
         var hud = document.getElementById('nfsu2-hud');
@@ -2472,9 +2532,16 @@ def _early_hide_js() -> str:
         if (window.__nfsu2SplashFading && window.__nfsu2RealGame) return;
         if (window.__nfsu2RealGame) return;
         document.documentElement.classList.add('nfsu2-gameonly', 'nfsu2-cover');
+        ensureCoverCss();
         ensureSplash();
         document.documentElement.style.background = '#000';
-        if (document.body) document.body.style.background = '#000';
+        document.documentElement.style.overflow = 'hidden';
+        document.documentElement.style.cursor = 'none';
+        if (document.body) {
+          document.body.style.background = '#000';
+          document.body.style.overflow = 'hidden';
+          document.body.style.cursor = 'none';
+        }
         try { if (window.__nfsu2NukeSiteChrome) window.__nfsu2NukeSiteChrome(); } catch (eN) {}
       } catch (e) {}
     };
@@ -2516,18 +2583,22 @@ def _early_hide_js() -> str:
       var padTick = function () {
         try {
           if (window.__nfsu2ExitRequested) return;
-          try { if (window.__nfsu2SyncMenuClass) window.__nfsu2SyncMenuClass(); } catch (eM) {}
           var pads = navigator.getGamepads ? navigator.getGamepads() : [];
           var map = window.__nfsu2PadMap || {};
           var inGame = !!window.__nfsu2RealGame;
-          var menuOpen = !!(window.__nfsu2GameMenuOpen && window.__nfsu2GameMenuOpen());
-          // Bridge keys for splash/lobby OR when site menus are open during freeroam
+          // Freeroam driving: native pad only. Poll Start at ~8 Hz — never getComputedStyle/RAF.
+          var menuOpen = !!(window.__nfsu2MenuOpenLatched);
+          if (!inGame) {
+            try { if (window.__nfsu2SyncMenuClass) window.__nfsu2SyncMenuClass(); } catch (eM) {}
+            menuOpen = false;
+          } else if (menuOpen) {
+            try { if (window.__nfsu2SyncMenuClass) window.__nfsu2SyncMenuClass(); } catch (eM2) {}
+          }
           var bridge = !inGame || menuOpen;
           for (var i = 0; i < pads.length; i++) {
             var gp = pads[i];
             if (!gp) continue;
             window.__nfsu2PadDetected = gp.id || ('pad-' + i);
-            if (!bridge) continue;
             var btns = gp.buttons || [];
             var axes = gp.axes || [];
             var pressed = function (idx) {
@@ -2543,6 +2614,14 @@ def _early_hide_js() -> str:
               if (!on) padPrev[k] = false;
               return false;
             };
+            // Always watch Start so UG2 exit modal works while driving
+            if (edge('start', pressed(map.start))) {
+              if (menuOpen) fireKey('Escape', 'Escape', 27);
+              else {
+                try { if (window.__nfsu2ShowExitModal) window.__nfsu2ShowExitModal(); } catch (e2) {}
+              }
+            }
+            if (!bridge) continue;
             var axX = axes[0] || 0, axY = axes[1] || 0;
             if (edge('up', pressed(map.up) || axY < -0.55)) fireKey('ArrowUp', 'ArrowUp', 38);
             if (edge('down', pressed(map.down) || axY > 0.55)) fireKey('ArrowDown', 'ArrowDown', 40);
@@ -2550,17 +2629,44 @@ def _early_hide_js() -> str:
             if (edge('right', pressed(map.right) || axX > 0.55)) fireKey('ArrowRight', 'ArrowRight', 39);
             if (edge('ok', pressed(map.confirm))) fireKey('Enter', 'Enter', 13);
             if (edge('back', pressed(map.back))) fireKey('Escape', 'Escape', 27);
-            if (edge('start', pressed(map.start))) {
-              if (menuOpen) fireKey('Escape', 'Escape', 27);
-              else {
-                try { if (window.__nfsu2ShowExitModal) window.__nfsu2ShowExitModal(); } catch (e2) {}
-              }
-            }
           }
         } catch (e) {}
-        try { window.__nfsu2PadRAF = requestAnimationFrame(padTick); } catch (e3) {}
       };
-      try { window.__nfsu2PadRAF = requestAnimationFrame(padTick); } catch (e) {}
+      // Lobby: RAF for snappy menus. Freeroam: 8 Hz timer (no per-frame DOM).
+      var padSchedule = function () {
+        try {
+          if (window.__nfsu2ExitRequested) return;
+          padTick();
+          if (window.__nfsu2RealGame && !window.__nfsu2MenuOpenLatched) {
+            window.__nfsu2PadRAF = null;
+            if (!window.__nfsu2PadTimer) {
+              window.__nfsu2PadTimer = setInterval(function () {
+                try {
+                  if (window.__nfsu2ExitRequested) {
+                    try { clearInterval(window.__nfsu2PadTimer); } catch (eC) {}
+                    window.__nfsu2PadTimer = null;
+                    return;
+                  }
+                  if (!window.__nfsu2RealGame || window.__nfsu2MenuOpenLatched) {
+                    try { clearInterval(window.__nfsu2PadTimer); } catch (eC2) {}
+                    window.__nfsu2PadTimer = null;
+                    try { window.__nfsu2PadRAF = requestAnimationFrame(padSchedule); } catch (eR) {}
+                    return;
+                  }
+                  // Latch menu open ~8 Hz without getComputedStyle every frame
+                  try {
+                    window.__nfsu2MenuOpenLatched = !!(window.__nfsu2GameMenuOpen && window.__nfsu2GameMenuOpen());
+                  } catch (eL) { window.__nfsu2MenuOpenLatched = false; }
+                  padTick();
+                } catch (eT) {}
+              }, 125);
+            }
+            return;
+          }
+          try { window.__nfsu2PadRAF = requestAnimationFrame(padSchedule); } catch (e3) {}
+        } catch (eS) {}
+      };
+      try { window.__nfsu2PadRAF = requestAnimationFrame(padSchedule); } catch (e) {}
       window.addEventListener('gamepadconnected', function (ev) {
         try { window.__nfsu2PadDetected = (ev.gamepad && ev.gamepad.id) || 'connected'; } catch (e) {}
       });
@@ -2634,7 +2740,7 @@ def _install_prepaint_scripts(session: CDPSession, ini_text: str, cloud_seed: st
     try:
         session.call(
             "Emulation.setDefaultBackgroundColorOverride",
-            {"color": {"r": 13, "g": 13, "b": 13, "a": 1}},
+            {"color": {"r": 0, "g": 0, "b": 0, "a": 1}},
             timeout=2.0,
         )
     except Exception:
@@ -3072,15 +3178,19 @@ def inject_settings_and_play(
                 except Exception:
                     time.sleep(0.6)
                     continue
-            # Hammer opaque cover every tick until freeroam — site must stay invisible
-            try:
-                session.evaluate(
-                    _early_hide_js() + "; 'cover'",
-                    await_promise=False,
-                    timeout=1.5,
-                )
-            except Exception:
-                pass
+            # Light cover only — full _early_hide_js every tick remounts CSS and
+            # stalls the renderer (~1 FPS) on desktop Intel while freeroam loads.
+            if tick == 1 or tick % 4 == 0:
+                try:
+                    session.evaluate(
+                        "try{if(window.__nfsu2NukeSiteChrome)window.__nfsu2NukeSiteChrome();"
+                        "document.documentElement.classList.add('nfsu2-gameonly','nfsu2-cover');"
+                        "}catch(e){};'cover'",
+                        await_promise=False,
+                        timeout=1.0,
+                    )
+                except Exception:
+                    pass
             if isinstance(probe, dict):
                 host = str(probe.get("host") or "")
                 if "nfsu2" not in host:
@@ -3088,7 +3198,16 @@ def inject_settings_and_play(
                     continue
                 covering = probe.get("splashCovering") or probe.get("splash")
                 if not covering and not (probe.get("in-game") or probe.get("canvas")):
-                    xbmc.log("[nfsu2] CDP cover missing — re-inject splash", xbmc.LOGWARNING)
+                    if tick % 6 == 0:
+                        xbmc.log("[nfsu2] CDP cover missing — re-inject splash", xbmc.LOGWARNING)
+                        try:
+                            session.evaluate(
+                                _early_hide_js() + "; 'cover-full'",
+                                await_promise=False,
+                                timeout=2.0,
+                            )
+                        except Exception:
+                            pass
                 if probe.get("in-game") or probe.get("canvas"):
                     break
                 status = str(probe.get("status") or "")
@@ -3106,7 +3225,7 @@ def inject_settings_and_play(
                         )
                     except Exception as rexc:
                         xbmc.log(f"[nfsu2] CDP recover: {rexc}", xbmc.LOGWARNING)
-            time.sleep(0.9)
+            time.sleep(1.2)
 
         # Final probe + optional fail HUD
         try:

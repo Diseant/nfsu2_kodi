@@ -16,19 +16,103 @@ import time
 import types
 
 
+def _resolve_addon_path(addon_path: str) -> str:
+    """
+    Kodi can pass addon paths to us as special://home/special://profile.
+    engine_worker runs outside Kodi, so we must translate to real filesystem paths
+    before building sys.path/imports from addon_path/resources.
+    """
+    if not addon_path:
+        return addon_path
+    if not isinstance(addon_path, str) or not addon_path.startswith("special://"):
+        return addon_path
+
+    home = os.path.expanduser("~")
+    out = addon_path
+    out = out.replace("special://profile/", os.path.join(home, ".kodi", "userdata") + os.sep)
+    out = out.replace("special://userdata/", os.path.join(home, ".kodi", "userdata") + os.sep)
+    out = out.replace("special://home/", os.path.join(home, ".kodi") + os.sep)
+    if os.path.isdir("/storage/.kodi"):
+        out = out.replace("special://profile/", "/storage/.kodi/userdata/")
+        out = out.replace("special://userdata/", "/storage/.kodi/userdata/")
+        out = out.replace("special://home/", "/storage/.kodi/")
+    return out
+
+
 def _install_stubs(addon_path: str) -> None:
-    if "xbmc" in sys.modules:
+    """
+    Minimal xbmc* stubs for LibreELEC handoff (python outside kodi.bin).
+
+    Must expose every LOG* / API the addon uses — missing xbmc.LOGDEBUG used to
+    crash the game session after the Kodi menu had already opened successfully.
+    """
+    if "xbmc" in sys.modules and hasattr(sys.modules["xbmc"], "LOGDEBUG"):
         return
 
     def _log(msg, level=0):
-        print(msg, flush=True)
+        try:
+            print(msg, flush=True)
+        except Exception:
+            pass
 
     xbmc = types.ModuleType("xbmc")
-    xbmc.LOGINFO = 0
-    xbmc.LOGWARNING = 1
-    xbmc.LOGERROR = 2
+    # Mirror Kodi log levels (values are opaque to us; only presence matters)
+    xbmc.LOGDEBUG = 0
+    xbmc.LOGINFO = 1
+    xbmc.LOGWARNING = 2
+    xbmc.LOGERROR = 3
+    xbmc.LOGFATAL = 4
+    xbmc.LOGNONE = 5
+    xbmc.LOGNOTICE = 1  # legacy alias
+    xbmc.LOGSEVERE = 3
     xbmc.log = _log
+    xbmc.sleep = lambda ms: time.sleep(max(0.0, float(ms) / 1000.0))
+    xbmc.executebuiltin = lambda *_a, **_k: None
+    xbmc.getCondVisibility = lambda *_a, **_k: False
+    xbmc.getInfoLabel = lambda *_a, **_k: ""
+    xbmc.getLanguage = lambda *_a, **_k: "en"
+    xbmc.translatePath = lambda p: p  # legacy alias used by some addons
     sys.modules["xbmc"] = xbmc
+
+    _settings_cache: dict = {}
+
+    def _load_settings_xml() -> dict:
+        if _settings_cache:
+            return _settings_cache
+        candidates = []
+        if os.path.isdir("/storage/.kodi"):
+            candidates.append(
+                "/storage/.kodi/userdata/addon_data/plugin.program.nfsu2/settings.xml"
+            )
+        candidates.append(
+            os.path.join(
+                os.path.expanduser("~"),
+                ".kodi",
+                "userdata",
+                "addon_data",
+                "plugin.program.nfsu2",
+                "settings.xml",
+            )
+        )
+        for path in candidates:
+            if not os.path.isfile(path):
+                continue
+            try:
+                import xml.etree.ElementTree as ET
+
+                root = ET.parse(path).getroot()
+                for el in root.iter():
+                    sid = el.get("id")
+                    if not sid:
+                        continue
+                    val = el.get("value")
+                    if val is None:
+                        val = el.text or ""
+                    _settings_cache[sid] = val
+                break
+            except Exception:
+                continue
+        return _settings_cache
 
     class _Addon:
         def getAddonInfo(self, key):
@@ -36,10 +120,30 @@ def _install_stubs(addon_path: str) -> None:
                 return addon_path
             if key == "id":
                 return "plugin.program.nfsu2"
+            if key == "version":
+                # Best-effort from addon.xml when outside Kodi
+                try:
+                    import re
+
+                    ax = os.path.join(addon_path, "addon.xml")
+                    text = open(ax, encoding="utf-8").read()
+                    m = re.search(
+                        r'<addon\b[^>]*\bversion="([0-9]+(?:\.[0-9]+)+)"', text, re.S
+                    )
+                    if m:
+                        return m.group(1)
+                except Exception:
+                    pass
+                return "0.0.0"
+            if key == "name":
+                return "Underground 2 Revived"
             return ""
 
         def getSetting(self, key):
-            return ""
+            return str(_load_settings_xml().get(key, "") or "")
+
+        def setSetting(self, key, value):
+            _settings_cache[str(key)] = str(value)
 
         def getLocalizedString(self, _id):
             return ""
@@ -61,20 +165,67 @@ def _install_stubs(addon_path: str) -> None:
         def iscanceled(self):
             return False
 
+    class _Dialog:
+        def ok(self, *a, **k):
+            return True
+
+        def yesno(self, *a, **k):
+            return False
+
+        def notification(self, *a, **k):
+            return None
+
+        def select(self, *a, **k):
+            return -1
+
+        def input(self, *a, **k):
+            return ""
+
     xbmcgui = types.ModuleType("xbmcgui")
     xbmcgui.DialogProgress = _DialogProgress
     xbmcgui.DialogProgressBG = _DialogProgress
+    xbmcgui.Dialog = _Dialog
+    xbmcgui.NOTIFICATION_INFO = 0
+    xbmcgui.NOTIFICATION_WARNING = 1
+    xbmcgui.NOTIFICATION_ERROR = 2
+    xbmcgui.WindowXML = object
+    xbmcgui.ListItem = object
+    xbmcgui.INPUT_ALPHANUM = 0
+    xbmcgui.INPUT_NUMERIC = 1
     sys.modules["xbmcgui"] = xbmcgui
 
+    def _translate(p: str) -> str:
+        home = os.path.expanduser("~")
+        out = (
+            p.replace("special://profile/", os.path.join(home, ".kodi", "userdata") + os.sep)
+            .replace("special://userdata/", os.path.join(home, ".kodi", "userdata") + os.sep)
+            .replace("special://home/", os.path.join(home, ".kodi") + os.sep)
+        )
+        if os.path.isdir("/storage/.kodi"):
+            out = (
+                p.replace("special://profile/", "/storage/.kodi/userdata/")
+                .replace("special://userdata/", "/storage/.kodi/userdata/")
+                .replace("special://home/", "/storage/.kodi/")
+            )
+        return out
+
     xbmcvfs = types.ModuleType("xbmcvfs")
-    xbmcvfs.translatePath = lambda p: p.replace(
-        "special://profile/", os.path.expanduser("~/")
-    ).replace("special://userdata/", os.path.expanduser("~/.kodi/userdata/"))
-    if os.path.isdir("/storage/.kodi"):
-        xbmcvfs.translatePath = lambda p: p.replace(
-            "special://profile/", "/storage/.kodi/userdata/"
-        ).replace("special://userdata/", "/storage/.kodi/userdata/")
+    xbmcvfs.translatePath = _translate
+    xbmcvfs.File = open
+    xbmcvfs.exists = os.path.exists
+    xbmcvfs.mkdir = os.mkdir
+    xbmcvfs.mkdirs = lambda path: os.makedirs(path, exist_ok=True)
     sys.modules["xbmcvfs"] = xbmcvfs
+
+    # menu.py imports xbmcplugin at module level — keep worker imports safe
+    xbmcplugin = types.ModuleType("xbmcplugin")
+    xbmcplugin.endOfDirectory = lambda *_a, **_k: None
+    xbmcplugin.setResolvedUrl = lambda *_a, **_k: None
+    xbmcplugin.addDirectoryItem = lambda *_a, **_k: True
+    xbmcplugin.addDirectoryItems = lambda *_a, **_k: True
+    xbmcplugin.setContent = lambda *_a, **_k: None
+    xbmcplugin.setPluginCategory = lambda *_a, **_k: None
+    sys.modules["xbmcplugin"] = xbmcplugin
 
 
 def _write_last_error(addon_data_hint: str, text: str) -> None:
@@ -114,7 +265,7 @@ def main() -> int:
     with open(sys.argv[1], "r", encoding="utf-8") as fh:
         cfg = json.load(fh)
 
-    addon_path = cfg.get("addon_path") or ""
+    addon_path = _resolve_addon_path(cfg.get("addon_path") or "")
     resources = os.path.join(addon_path, "resources")
     if resources not in sys.path:
         sys.path.insert(0, resources)
@@ -133,6 +284,18 @@ def main() -> int:
     display_mode = cfg.get("display_mode") or ""
     engine_dir = os.path.dirname(os.path.abspath(sys.argv[1]))
 
+    # Fail fast with a clear last_error when launch.json points at a missing binary
+    # (avoids opaque FileNotFoundError: '/nonexistent/chrome' style crashes).
+    if not backend or not os.path.isfile(backend) or not os.access(backend, os.X_OK):
+        msg = (
+            f"Chrome/CFT backend missing or not executable: {backend!r}\n"
+            "Play again so the add-on can download Chrome for Testing into "
+            "addon_data/runtime, or set a valid Game runtime path in settings."
+        )
+        print(f"[nfsu2-engine] {msg}", file=sys.stderr)
+        _write_last_error(engine_dir, msg)
+        return 3
+
     no_x11 = not os.environ.get("DISPLAY") and not (
         os.path.isdir("/tmp/.X11-unix")
         and any(n.startswith("X") for n in os.listdir("/tmp/.X11-unix"))
@@ -150,8 +313,20 @@ def main() -> int:
         runtime.ensure_chrome_gpu_prefs(profile_dir)
     except Exception as pref_exc:
         print(f"[nfsu2-engine] chrome prefs: {pref_exc}")
+    # Prefer ANGLE from settings / GPU probe (host Vulkan ANV/RADV when available;
+    # GL only without ICD; SwiftShader only Chromebook/soft).
+    try:
+        angle_mode = runtime.preferred_angle()
+    except Exception:
+        angle_mode = "vulkan"
+    print(f"[nfsu2-engine] ANGLE/WebGPU path: {angle_mode}")
     chrome_args = runtime.build_launch_args(
-        backend, runtime.boot_blank_url(), port=port, kiosk=kiosk, ozone=ozone
+        backend,
+        runtime.boot_blank_url(),
+        port=port,
+        kiosk=kiosk,
+        ozone=ozone,
+        angle=angle_mode,
     )
     chrome_args = [
         (f"--user-data-dir={profile_dir}" if a.startswith("--user-data-dir=") else a)
@@ -171,6 +346,12 @@ def main() -> int:
         _write_last_error(engine_dir, bmsg)
         return 3
     env = bootstrap.apply_ld_path(env, addon_path, backend)
+    # Hide OS pointer on cage + desktop before first paint (CSS alone is late).
+    try:
+        env = runtime.apply_cursor_hide_env(env)
+        runtime.hide_system_cursor_x11()
+    except Exception as cur_exc:
+        print(f"[nfsu2-engine] cursor hide: {cur_exc}")
     # Pulse/ALSA: take Kodi's output device after DRM handoff freed the card
     try:
         from lib import audio as audio_mod  # type: ignore
@@ -574,4 +755,24 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except SystemExit:
+        raise
+    except Exception as exc:
+        # Never die silently outside Kodi — surface into last_error for next menu open
+        import traceback
+
+        tb = traceback.format_exc()
+        print(tb, file=sys.stderr, flush=True)
+        hint = ""
+        try:
+            if len(sys.argv) >= 2:
+                hint = os.path.dirname(os.path.abspath(sys.argv[1]))
+        except Exception:
+            hint = ""
+        _write_last_error(
+            hint,
+            f"engine_worker crash: {type(exc).__name__}: {exc}\n{tb[-1200:]}",
+        )
+        raise SystemExit(1)

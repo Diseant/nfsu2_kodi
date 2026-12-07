@@ -18,9 +18,9 @@ Aktualizacja = instalacja nowszego zipa nad starym (ustawienia w `addon_data` zo
 
 ### Skąd wziąć zip
 
-- Release / zip na GitHub: [Diseant/nfsu2_kodi](https://github.com/Diseant/nfsu2_kodi)
+- Release / zip na GitHub: [Diseant/nfsu2_kodi](https://github.com/Diseant/nfsu2_kodi/releases)
 - Albo zbuduj lokalnie: `./scripts/pack_zip.sh` (patrz [ARCHITECTURE.md](ARCHITECTURE.md))
-- Clone źródła: `git lfs install && git clone … && git lfs pull` — archiwa `resources/bin/*.tar.gz` są w **Git LFS**
+- Clone źródła: `git lfs install && git clone … && git lfs pull` — archiwa `resources/bin/*.tar.gz` są w **Git LFS** (bez `lfs pull` zip będzie zepsuty)
 
 ## LibreELEC / CoreELEC
 
@@ -38,10 +38,11 @@ Bootstrap LE (bez ręcznego SSH):
 
 - Archiwa w `plugin.program.nfsu2/resources/bin/`:
   - `gbm-compat-x86_64.tar.gz` — cage / libseat / …
-  - `chrome-deps-x86_64.tar.gz` — GTK/X11/ATK/… dla CFT
-  - `vulkan-radeon-x86_64.tar.gz` — opcjonalny tor RADV
+  - `chrome-deps-x86_64.tar.gz` — GTK/X11/ATK/… + `libbz2.so.1` / `libbz2.so.1.0` dla CFT (Fedora nie ma Debianowego SONAME `.1.0`)
+  - `vulkan-radeon-x86_64.tar.gz` — RADV tylko dla LE z GPU AMD (Intel/NVIDIA = soft-skip)
 - Przy Play wypakowanie do `userdata/addon_data/plugin.program.nfsu2/` + `LD_LIBRARY_PATH` + `chmod`.
 - Marker wersji: `resources/bin/BOOTSTRAP_VERSION` — nowszy addon odświeża bootstrap.
+- Desktop Fedora/X11/Wayland: bez cage/RADV hard-require — systemowe GL/Vulkan (Intel/AMD/NVIDIA).
 
 Log silnika:
 
@@ -53,9 +54,12 @@ userdata/addon_data/plugin.program.nfsu2/engine/engine.log
 
 ## Desktop Linux (X11 / Wayland)
 
-1. Zainstaluj zip w Kodi desktop.
-2. Play → Chrome for Testing w oknie / kiosk (bez DRM cage).
-3. Możesz wskazać własną ścieżkę przeglądarki w ustawieniach (`browser_path`), inaczej auto-download CFT.
+1. Zainstaluj zip w Kodi desktop (Fedora / Ubuntu / … — Intel, AMD lub NVIDIA).
+2. Play → system Chrome (gdy waliduje) lub Chrome for Testing w oknie / kiosk (bez DRM cage, bez wymogu RADV/`vulkan-radeon`).
+3. ANGLE: auto → **host Vulkan** (Intel ANV / AMD RADV / NVIDIA) jak Firefox; GL tylko gdy brak Vulkan; **SwiftShader nigdy auto na desktop DRM** (~1 FPS). Ustawienie «Desktop ANGLE».
+4. Na Fedorze Intel zainstaluj `mesa-vulkan-drivers` + najlepiej **google-chrome** / chromium — plugin preferuje system Chrome (bez chrome-deps LD shadow).
+5. Możesz wskazać własną ścieżkę przeglądarki w ustawieniach (`browser_path`), inaczej auto system Chrome → CFT.
+6. `chrome-deps` dostarcza m.in. `libbz2.so.1` / `.1.0` (bundled freertype) dla LE/CFT; na desktopie host Mesa ma pierwszeństwo w `LD_LIBRARY_PATH`.
 
 ## Windows / macOS
 

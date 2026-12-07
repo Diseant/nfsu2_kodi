@@ -20,12 +20,21 @@ from typing import Tuple
 import xbmc
 import xbmcaddon
 import xbmcgui
+import xbmcvfs
 
 from . import compat, runtime
 from .profile import addon_data_dir, get_profile
 
 ADDON = xbmcaddon.Addon()
 ENGINE_NAME = "nfsu2-engine"
+
+
+def _addon_fs_path() -> str:
+    """Real filesystem path for this add-on (never leave special:// unresolved)."""
+    path = ADDON.getAddonInfo("path") or ""
+    if str(path).startswith("special://"):
+        return xbmcvfs.translatePath(path)
+    return path
 
 
 def _log(msg: str, level: int = xbmc.LOGINFO) -> None:
@@ -118,7 +127,9 @@ def write_launch_config(
         "port": port,
         "backend": backend,
         "profile_dir": runtime.chrome_profile_dir(),
-        "addon_path": ADDON.getAddonInfo("path"),
+        # Kodi can return special:// paths for addon "path" depending on platform/build.
+        # engine_worker must get a real filesystem path to build sys.path and imports.
+        "addon_path": _addon_fs_path(),
         "display_mode": display_mode,
         "cloud_seed": cloud_seed or "",
     }
@@ -339,7 +350,7 @@ def launch(
     kiosk = True
     clear_last_error()
     _ok, mode = can_take_display()
-    addon_path = ADDON.getAddonInfo("path")
+    addon_path = _addon_fs_path()
 
     # Auto-bootstrap deps; cage/GBM only on appliance GBM — never on desktop / Win / mac
     from . import bootstrap
@@ -376,7 +387,19 @@ def launch(
         if not ok_b:
             return False, f"Bootstrap failed:\n{bmsg}"
         if not ok_c:
-            return False, f"Display handoff (cage) failed:\n{cage_or}\n\n{compat.diagnose(addon_path)}"
+            if str(cage_or).startswith("arch-unsupported:"):
+                return False, (
+                    "This device CPU arch cannot use the LibreELEC GBM cage "
+                    f"({cage_or}).\n"
+                    "Underground 2 Revived's fullscreen DRM path is for x86_64 "
+                    "LibreELEC/CoreELEC Generic.\n"
+                    "On ARM / other SoCs use a desktop display (X11/Wayland) build "
+                    "or a box with WebGPU + cage support."
+                )
+            return False, (
+                f"Display handoff (cage) failed:\n{cage_or}\n\n"
+                f"{compat.diagnose(addon_path)}"
+            )
         cage = cage_or
     elif not ok_b and not desktop_display:
         return False, f"Bootstrap failed:\n{bmsg}"

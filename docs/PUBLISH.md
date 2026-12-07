@@ -44,13 +44,19 @@ Avoid force-push to `main` unless you intentionally replaced history (e.g. LFS m
 
 - `plugin.program.nfsu2/` (sources + LFS-backed `bin/*.tar.gz`)
 - `docs/`, English root `README.md`, `LICENSE`, `scripts/pack_zip.sh`, `.gitignore`, `.gitattributes`
-- **Not:** packed release zips, `compat-stage/`, secrets, extracted dep trees, `.tools/`
+- **Not:** packed release zips, `compat-stage/`, secrets, extracted dep trees, `.tools/`, `repository.diseant`, `repo/`
 
 ## Installable Kodi zip
 
 ```bash
-./scripts/pack_zip.sh            # version from addon.xml
-./scripts/pack_zip.sh 1.7.38     # override zip name version
+git lfs pull                      # required — real bootstrap tarballs
+./scripts/pack_zip.sh             # version from addon.xml
+./scripts/pack_zip.sh 1.7.46      # override zip name version
 ```
 
-Ship the zip via GitHub **Releases** if you want one-click install without cloning LFS.
+Ship via GitHub **Releases**:
+
+- `plugin.program.nfsu2-<ver>.zip` — Install from zip
+- bootstrap `*.tar.gz` assets (same names as under `resources/bin/`) — runtime download fallback when a source install has LFS pointers
+
+Do **not** ship `repository.diseant` packages from this tree.

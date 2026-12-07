@@ -37,7 +37,12 @@ CFT_JSON = (
     "https://googlechromelabs.github.io/chrome-for-testing/"
     "last-known-good-versions-with-downloads.json"
 )
-USER_AGENT = "plugin.program.nfsu2/1.7.38"
+USER_AGENT = "plugin.program.nfsu2/1.7.46"
+
+# PCI vendor IDs seen under /sys/class/drm/*/device/vendor
+_GPU_VENDOR_AMD = "0x1002"
+_GPU_VENDOR_INTEL = "0x8086"
+_GPU_VENDOR_NVIDIA = "0x10de"
 
 
 def runtime_root() -> str:
@@ -85,7 +90,7 @@ def boot_blank_html_path() -> str:
     )
     # 16:9-safe centered loader — logo keeps aspect (object-fit:contain), never stretched.
     html = f"""<!DOCTYPE html>
-<html lang="en" style="background:#000;cursor:none"><head>
+<html lang="en" style="background:#000;cursor:none;overflow:hidden"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark only">
@@ -93,10 +98,13 @@ def boot_blank_html_path() -> str:
 <title>Underground 2 Revived</title>
 <style>
 html,body{{margin:0;padding:0;background:#000!important;color:#c4c4c4;cursor:none!important;
-  overflow:hidden!important;height:100%;width:100%;
+  overflow:hidden!important;height:100%;width:100%;overscroll-behavior:none!important;
+  scrollbar-width:none!important;-ms-overflow-style:none!important;
   font-family:"Helvetica Neue",Helvetica,Arial,sans-serif}}
+html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{{display:none!important;width:0!important;height:0!important}}
+html,body,*,*::before,*::after{{cursor:none!important}}
 #splash{{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
-  background:#000!important;cursor:none!important}}
+  background:#000!important;cursor:none!important;overflow:hidden!important;z-index:2147483646}}
 #inner{{display:flex;flex-direction:column;align-items:center;justify-content:center;
   width:min(90vw,720px);max-height:90vh;padding:24px;box-sizing:border-box}}
 #logo{{display:block;width:auto;height:auto;max-width:min(42vw,420px);max-height:min(28vh,220px);
@@ -110,10 +118,10 @@ html,body{{margin:0;padding:0;background:#000!important;color:#c4c4c4;cursor:non
 @keyframes pulse{{0%,100%{{opacity:.35}}50%{{opacity:1}}}}
 </style>
 <script>
-try{{document.documentElement.style.cssText='background:#000!important;cursor:none!important';}}catch(e){{}}
+try{{document.documentElement.style.cssText='background:#000!important;cursor:none!important;overflow:hidden!important';}}catch(e){{}}
 </script>
 </head>
-<body style="background:#000;cursor:none">
+<body style="background:#000;cursor:none;overflow:hidden">
 <div id="splash"><div id="inner">{img}<div id="tag">nfsu2.xyz</div><div id="loading"><span>Loading</span></div></div></div>
 </body></html>
 """
@@ -123,6 +131,22 @@ try{{document.documentElement.style.cssText='background:#000!important;cursor:no
     except OSError as exc:
         xbmc.log(f"[nfsu2] boot html write failed: {exc}", xbmc.LOGWARNING)
     return path
+
+
+def _x11_env() -> dict:
+    """DISPLAY-aware env for cursor helpers (desktop / Chromebook Sommelier)."""
+    env = os.environ.copy()
+    if not env.get("DISPLAY") and os.path.isdir("/tmp/.X11-unix"):
+        try:
+            for name in sorted(os.listdir("/tmp/.X11-unix")):
+                if name.startswith("X"):
+                    env["DISPLAY"] = f":{name[1:]}"
+                    break
+        except OSError:
+            pass
+    # Tiny blank cursor theme fallback when CSS cursor:none is late
+    env.setdefault("XCURSOR_SIZE", "1")
+    return env
 
 
 def hide_system_cursor_x11() -> None:
@@ -147,27 +171,55 @@ def hide_system_cursor_x11() -> None:
     except OSError as exc:
         xbmc.log(f"[nfsu2] blank cursor write: {exc}", xbmc.LOGWARNING)
         return
-    env = os.environ.copy()
-    if not env.get("DISPLAY") and os.path.isdir("/tmp/.X11-unix"):
-        try:
-            for name in sorted(os.listdir("/tmp/.X11-unix")):
-                if name.startswith("X"):
-                    env["DISPLAY"] = f":{name[1:]}"
-                    break
-        except OSError:
-            pass
+    env = _x11_env()
     if not env.get("DISPLAY"):
         return
-    try:
-        subprocess.Popen(
-            ["xsetroot", "-cursor", xbm, xbm],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            env=env,
-        )
-        xbmc.log("[nfsu2] X11 cursor blanked (xsetroot)", xbmc.LOGINFO)
-    except OSError as exc:
-        xbmc.log(f"[nfsu2] xsetroot cursor hide skipped: {exc}", xbmc.LOGDEBUG)
+    blanked = False
+    # Prefer empty bitmap; fall back to named "none"/invisible if the theme provides it
+    for args in (
+        ["xsetroot", "-cursor", xbm, xbm],
+        ["xsetroot", "-cursor_name", "none"],
+        ["xsetroot", "-cursor_name", "invisible"],
+    ):
+        if not shutil.which(args[0]):
+            continue
+        try:
+            subprocess.Popen(
+                args,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=env,
+            )
+            blanked = True
+            xbmc.log(f"[nfsu2] X11 cursor blanked ({' '.join(args[:2])})", xbmc.LOGINFO)
+            break
+        except OSError as exc:
+            xbmc.log(f"[nfsu2] cursor hide via {args[0]} skipped: {exc}", xbmc.LOGDEBUG)
+    # Keep pointer invisible even if the window manager restores the default later
+    if shutil.which("unclutter"):
+        try:
+            subprocess.Popen(
+                ["unclutter", "-idle", "0", "-root", "-noevents"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=env,
+                start_new_session=True,
+            )
+            blanked = True
+            xbmc.log("[nfsu2] X11 cursor hidden (unclutter)", xbmc.LOGINFO)
+        except OSError as exc:
+            xbmc.log(f"[nfsu2] unclutter cursor hide skipped: {exc}", xbmc.LOGDEBUG)
+    if not blanked:
+        xbmc.log("[nfsu2] X11 cursor hide: no xsetroot/unclutter available", xbmc.LOGDEBUG)
+
+
+def apply_cursor_hide_env(env: Optional[dict] = None) -> dict:
+    """Env tweaks so Chrome/X11/Wayland paint without a visible OS pointer."""
+    out = dict(env or os.environ)
+    out.setdefault("XCURSOR_SIZE", "1")
+    # Software cursor path is easier to blank via CSS on cage / Chromebook
+    out.setdefault("WLR_NO_HARDWARE_CURSORS", "1")
+    return out
 
 
 def boot_blank_url() -> str:
@@ -332,6 +384,149 @@ def has_drm_gpu() -> bool:
         return False
 
 
+def drm_gpu_vendors() -> set:
+    """
+    Return normalized GPU vendor tags from DRM PCI ids: {'amd','intel','nvidia'}.
+    Empty when /sys is unavailable (common in some containers).
+    """
+    vendors: set = set()
+    dri = "/sys/class/drm"
+    if not os.path.isdir(dri):
+        return vendors
+    try:
+        names = os.listdir(dri)
+    except OSError:
+        return vendors
+    for name in names:
+        # Prefer cardN (not cardN-DP-1 connectors)
+        if not name.startswith("card") or "-" in name:
+            continue
+        path = os.path.join(dri, name, "device", "vendor")
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, "r", encoding="utf-8", errors="replace") as fh:
+                raw = fh.read().strip().lower()
+        except OSError:
+            continue
+        if not raw.startswith("0x"):
+            raw = "0x" + raw
+        if raw == _GPU_VENDOR_AMD:
+            vendors.add("amd")
+        elif raw == _GPU_VENDOR_INTEL:
+            vendors.add("intel")
+        elif raw == _GPU_VENDOR_NVIDIA:
+            vendors.add("nvidia")
+    return vendors
+
+
+def primary_gpu_vendor() -> str:
+    """Best-effort single vendor tag for ANGLE/ICD selection ('' if unknown)."""
+    vendors = drm_gpu_vendors()
+    for tag in ("amd", "intel", "nvidia"):
+        if tag in vendors:
+            return tag
+    return ""
+
+
+def system_vulkan_icd_paths() -> List[str]:
+    """Host Vulkan ICD JSON paths (Mesa ANV/RADV, NVIDIA, …) — never the plugin RADV bundle."""
+    found: List[str] = []
+    dirs = (
+        "/usr/share/vulkan/icd.d",
+        "/etc/vulkan/icd.d",
+        "/usr/lib/x86_64-linux-gnu/vulkan/icd.d",
+        "/usr/lib64/vulkan/icd.d",
+        "/usr/lib/vulkan/icd.d",
+        "/usr/local/share/vulkan/icd.d",
+        # Flatpak / snap host mirrors (rare)
+        "/usr/lib/x86_64-linux-gnu/GL/vulkan/icd.d",
+    )
+    for d in dirs:
+        if not os.path.isdir(d):
+            continue
+        try:
+            names = sorted(os.listdir(d))
+        except OSError:
+            continue
+        for name in names:
+            if not name.endswith(".json"):
+                continue
+            # Skip explicit software ICDs in host dirs
+            low = name.lower()
+            if "swiftshader" in low or "lavapipe" in low or "lvp_" in low:
+                continue
+            path = os.path.join(d, name)
+            if os.path.isfile(path):
+                found.append(path)
+    return found
+
+
+def preferred_host_vulkan_icd() -> Optional[str]:
+    """
+    Pick the best host Vulkan ICD for this GPU (Intel ANV, AMD RADV, NVIDIA).
+    Matches Firefox WGPU/Vulkan on Fedora Intel when mesa-vulkan-drivers is installed.
+    """
+    paths = system_vulkan_icd_paths()
+    if not paths:
+        return None
+    vendor = primary_gpu_vendor()
+
+    def _rank(path: str) -> int:
+        name = os.path.basename(path).lower()
+        if vendor == "intel":
+            if "intel" in name or "anv" in name:
+                return 0
+        elif vendor == "amd":
+            if "radeon" in name or "radv" in name:
+                return 0
+        elif vendor == "nvidia":
+            if "nvidia" in name:
+                return 0
+        if "intel" in name or "anv" in name:
+            return 1
+        if "radeon" in name or "radv" in name:
+            return 2
+        if "nvidia" in name:
+            return 3
+        return 9
+
+    ranked = sorted(paths, key=_rank)
+    return ranked[0] if ranked else None
+
+
+def has_usable_vulkan() -> bool:
+    """True when the host (or plugin AMD RADV on appliance) can expose a Vulkan ICD."""
+    if system_vulkan_icd_paths():
+        return True
+    # Bundled RADV only helps AMD (or unknown LE boxes that historically ship AMD)
+    try:
+        from . import bootstrap as bootstrap_mod
+
+        icd = os.path.join(bootstrap_mod.vulkan_staging(), "icd.d", "radeon_icd.json")
+        if os.path.isfile(icd):
+            vendor = primary_gpu_vendor()
+            if vendor in ("", "amd"):
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def should_use_bundled_radv() -> bool:
+    """
+    Bundled Mesa RADV is for LibreELEC Generic AMD boxes (stock LE has no Vulkan ICD).
+    Never force it on Fedora/desktop Intel/NVIDIA — that breaks Play.
+    """
+    if is_desktop_host() or has_x11() or has_wayland():
+        return False
+    if not (is_appliance_os() or is_gbm_only()):
+        return False
+    vendor = primary_gpu_vendor()
+    # Unknown vendor on LE: keep RADV optional (caller soft-fails); do not hard-pin here.
+    return vendor in ("", "amd")
+
+
 def needs_software_gpu() -> bool:
     """Prefer SwiftShader when Chromebook / no DRM / explicit soft setting."""
     if is_chromebook():
@@ -349,7 +544,12 @@ def needs_software_gpu() -> bool:
 
 
 def preferred_angle() -> str:
-    """vulkan | gl | swiftshader — Chromebooks always soft (site GPU-ADAPTER-LINUX)."""
+    """vulkan | gl | swiftshader — Chromebooks always soft (site GPU-ADAPTER-LINUX).
+
+    Prefer host Vulkan (Intel ANV / AMD RADV / NVIDIA) like Firefox WGPU. GL is a
+    secondary ANGLE path when no ICD exists — never pin OpenGLES/SwiftShader on a
+    desktop Intel box that has mesa-vulkan-drivers. Soft is Chromebook-only / explicit.
+    """
     try:
         pref = (ADDON.getSetting("desktop_angle") or "").strip().lower()
     except Exception:
@@ -357,7 +557,7 @@ def preferred_angle() -> str:
     # Chromebook / no DRM: never start on vulkan — site stays Not ready / Graphics
     if is_chromebook() or needs_software_gpu():
         if pref in ("gl", "opengl"):
-            return "gl"  # rare escape hatch
+            return "gl"
         return "swiftshader"
     if pref in ("gl", "opengl"):
         return "gl"
@@ -365,7 +565,89 @@ def preferred_angle() -> str:
         return "swiftshader"
     if pref == "vulkan":
         return "vulkan"
-    return "vulkan"
+    # auto: host Vulkan ICD (ANV/RADV/NVIDIA) → vulkan; else GL ANGLE (still hardware)
+    if has_usable_vulkan():
+        return "vulkan"
+    return "gl"
+
+
+def webgpu_force_flags(angle_backend: str) -> List[str]:
+    """
+    Enable WebGPU without forcing a crippled software Dawn path on desktop GPUs.
+
+    - Vulkan ANGLE → default Dawn adapter (host ANV/RADV/NVIDIA) — Firefox-class.
+    - GL ANGLE (no Vulkan ICD) → default adapter; do NOT force OpenGLES/SwiftShader
+      (those stutter badly vs Firefox on Fedora Intel).
+    - SwiftShader → explicit soft path for Chromebook / no-GPU only.
+    Desktop DRM hosts: minimal flag set (match a normal Chrome WebGPU session).
+    """
+    backend = (angle_backend or "vulkan").strip().lower() or "vulkan"
+    if backend in ("soft", "software", "vesa"):
+        backend = "swiftshader"
+    if backend == "opengl":
+        backend = "gl"
+    desktop_hw = False
+    try:
+        desktop_hw = (
+            is_desktop_host()
+            and not is_chromebook()
+            and backend != "swiftshader"
+            and not is_appliance_os()
+            and not is_gbm_only()
+        )
+    except Exception:
+        desktop_hw = False
+    if desktop_hw:
+        # Same ballpark as opening nfsu2.xyz in stock Chrome/Firefox — no Dawn
+        # feature soup, no forced soft adapters.
+        flags = [
+            "--enable-unsafe-webgpu",
+            "--ignore-gpu-blocklist",
+            "--enable-gpu",
+            "--enable-gpu-rasterization",
+            "--enable-zero-copy",
+            "--use-webgpu-adapter=default",
+        ]
+        if backend == "vulkan" or has_usable_vulkan():
+            flags.extend(["--enable-vulkan", "--use-vulkan=native"])
+        return flags
+    flags = [
+        "--enable-unsafe-webgpu",
+        "--enable-webgpu-developer-features",
+        "--enable-dawn-features=allow_unsafe_apis",
+        "--disable-dawn-features=use_dxc",
+        "--ignore-gpu-blocklist",
+        "--disable-gpu-driver-bug-workarounds",
+        "--enable-gpu",
+        "--enable-gpu-rasterization",
+        "--enable-zero-copy",
+    ]
+    if backend == "swiftshader":
+        flags.extend(
+            [
+                "--enable-unsafe-swiftshader",
+                "--use-webgpu-adapter=swiftshader",
+                "--use-vulkan=swiftshader",
+                "--enable-vulkan",
+            ]
+        )
+    elif backend == "gl":
+        # Hardware GL: keep default Dawn adapter selection. Do not force OpenGLES
+        # (slow) or enable-unsafe-swiftshader (start_chrome used to mis-detect soft).
+        flags.extend(
+            [
+                "--use-webgpu-adapter=default",
+            ]
+        )
+    else:
+        flags.extend(
+            [
+                "--use-webgpu-adapter=default",
+                "--enable-vulkan",
+                "--use-vulkan=native",
+            ]
+        )
+    return flags
 
 
 def swiftshader_icd_path(chrome_binary: Optional[str] = None) -> Optional[str]:
@@ -673,18 +955,25 @@ def configured_runtime() -> Optional[str]:
 
 
 def allow_system_runtime() -> bool:
-    """Opt-in only. Default: never prefer system chromium over CFT."""
+    """
+    Prefer validated system Chrome/Chromium on desktop hardware (better Mesa/Vulkan
+    than CFT). Explicit setting overrides; default True on desktop DRM hosts.
+    """
     val = ADDON.getSetting("runtime_allow_system")
-    if val == "":
+    if val != "":
+        return val.lower() in ("true", "1", "yes")
+    # Default: desktop with a real GPU may use system Chrome (Firefox-class WebGPU).
+    if is_chromebook() or needs_software_gpu():
         return False
-    return val.lower() in ("true", "1", "yes")
+    if is_appliance_os() or is_gbm_only():
+        return False
+    return bool(is_desktop_host() and has_drm_gpu())
 
 
 def resolve_game_runtime() -> Tuple[Optional[str], str]:
     """
-    Prefer private Chrome for Testing everywhere.
-      setting (if valid) → cached CFT (if valid) → missing
-    System chromium is NEVER chosen here (opt-in fallback only after download fails).
+    setting (if valid) → system Chrome on desktop hardware → cached CFT → missing
+    System chromium is preferred on Fedora/desktop when it validates (Mesa ANV/RADV).
     """
     cfg = configured_runtime()
     if cfg:
@@ -692,6 +981,11 @@ def resolve_game_runtime() -> Tuple[Optional[str], str]:
         if ok:
             return cfg, "setting"
         xbmc.log(f"[nfsu2] configured runtime invalid ({why}): {cfg}", xbmc.LOGWARNING)
+
+    if allow_system_runtime():
+        system = find_system_runtime()
+        if system:
+            return system, "system"
 
     cached = find_cached_runtime()
     if cached:
@@ -1090,60 +1384,85 @@ def build_launch_args(
     use_gl = angle_backend in ("gl", "opengl")
     if use_gl:
         angle_backend = "gl"
-    # Prefer Vulkan ANGLE on capable GPUs; soft = SwiftShader WebGPU path.
+    # Prefer Vulkan ANGLE on capable GPUs; soft = SwiftShader WebGPU path only.
     # Soft/Chromebook: skip CanvasOopRasterization / RawDraw — they burn CPU and
     # make freeroam feel like ~1 FPS while the in-game counter still looks fine.
-    soft_or_weak = use_soft or is_chromebook() or needs_software_gpu()
-    gpu_features = ",".join(
-        (
-            [
-                "Vulkan",
-                "DefaultANGLEVulkan",
-                "VulkanFromANGLE",
-            ]
-            if use_vk
-            else []
-        )
-        + (
-            [
-                "Vulkan",
-                "DefaultANGLEVulkan",
-                "VulkanFromANGLE",
-                "UnsafeSwiftShader",
-            ]
-            if use_soft
-            else []
-        )
-        + [
-            "WebGPU",
-            "WebGPUService",
-        ]
-        + ([] if soft_or_weak else ["UseSkiaRenderer", "CanvasOopRasterization"])
-        + (["UseOzonePlatform"] if linux else [])
-        + (["RawDraw"] if (linux and not wayland and not soft_or_weak) else [])
+    # IMPORTANT: do NOT fold needs_software_gpu() into soft_or_weak when the
+    # caller already chose vulkan/gl — a flaky DRM probe used to disable GPU
+    # rasterization and re-enable ANGLE on Fedora desktops (~1 FPS).
+    soft_or_weak = use_soft or is_chromebook()
+    # Fedora/desktop display: never enable RawDraw / ANGLE feature soup —
+    # those nested compositor paths tank WebGPU vs stock Firefox (~1 FPS vs 20–30).
+    desktop_hw = (
+        is_desktop_host()
+        and not use_soft
+        and not is_chromebook()
+        and not is_appliance_os()
+        and not is_gbm_only()
     )
+    # Hardware GL: do NOT enable UnsafeSwiftShader (that made start_chrome pin
+    # SwiftShader ICD and stutter on Fedora Intel). Vulkan features stay off for
+    # ANGLE-GL; Dawn still gets --use-webgpu-adapter=default from force flags.
+    if desktop_hw:
+        # Minimal enable-features — match a normal browser WebGPU session.
+        gpu_features = "WebGPU,WebGPUService"
+        if use_vk and has_usable_vulkan():
+            gpu_features += ",Vulkan"
+    else:
+        gpu_features = ",".join(
+            (
+                [
+                    "Vulkan",
+                    "DefaultANGLEVulkan",
+                    "VulkanFromANGLE",
+                ]
+                if use_vk
+                else []
+            )
+            + (
+                [
+                    "Vulkan",
+                    "DefaultANGLEVulkan",
+                    "VulkanFromANGLE",
+                    "UnsafeSwiftShader",
+                ]
+                if use_soft
+                else []
+            )
+            + [
+                "WebGPU",
+                "WebGPUService",
+            ]
+            + ([] if soft_or_weak else ["UseSkiaRenderer", "CanvasOopRasterization"])
+            + (["UseOzonePlatform"] if linux else [])
+            # RawDraw only on LibreELEC cage — never desktop (1 FPS / jank)
+            + (
+                ["RawDraw"]
+                if (linux and not wayland and not soft_or_weak and not desktop_hw)
+                else []
+            )
+        )
 
-    disable_ui = ",".join(
-        [
-            "TranslateUI",
-            "UseChromeOSDirectVideoDecoder",
-            "MediaRouter",
-            "DialMediaRouteProvider",
-            "PasswordManagerOnboarding",
-            "AutofillServerCommunication",
-            "InfiniteSessionRestore",
-            "ChromeWhatsNewUI",
-            "SigninInterceptBubble",
-            "AccountConsistency",
-            "PrivacySandboxSettings4",
-            "NotificationTriggers",
-            "PasswordImport",
-            "AutofillEnableAccountWalletStorage",
-            "GlobalMediaControls",
-            "HappinessTrackingSurveysForDesktop",
-            "ImprovedCookieControls",
-        ]
-    )
+    disable_ui_parts = [
+        "TranslateUI",
+        "UseChromeOSDirectVideoDecoder",
+        "MediaRouter",
+        "DialMediaRouteProvider",
+        "PasswordManagerOnboarding",
+        "AutofillServerCommunication",
+        "InfiniteSessionRestore",
+        "ChromeWhatsNewUI",
+        "SigninInterceptBubble",
+        "AccountConsistency",
+        "PrivacySandboxSettings4",
+        "NotificationTriggers",
+        "PasswordImport",
+        "AutofillEnableAccountWalletStorage",
+        "GlobalMediaControls",
+        "HappinessTrackingSurveysForDesktop",
+        "ImprovedCookieControls",
+    ]
+    disable_ui = ",".join(disable_ui_parts)
     # First paint MUST be local black HTML — never nfsu2 landing, never Google NTP,
     # never default white Chrome compositor (Chromebook white-screen bug).
     # CDP navigates to the game URL under blackout after the runtime is up.
@@ -1186,20 +1505,37 @@ def build_launch_args(
         "--default-background-color=FF000000",
         "--force-dark-mode",
         f"--enable-features={gpu_features}",
-        "--enable-unsafe-webgpu",
-        "--enable-webgpu-developer-features",
-        "--enable-gpu",
-        "--ignore-gpu-blocklist",
-        "--disable-gpu-driver-bug-workarounds",
-        "--disable-gpu-sandbox",
-        "--use-gl=angle",
-        f"--use-angle={'swiftshader' if use_soft else angle_backend}",
         "--no-sandbox",
         "--disable-dev-shm-usage",
         "--password-store=basic",
         "--use-mock-keychain",
         "--check-for-update-interval=31536000",
     ]
+    if desktop_hw:
+        # Native GPU path like stock Chrome — do NOT force ANGLE/SwiftShader adapters.
+        # (--use-gl=angle + use-angle=gl/vulkan was a common 1 FPS path on Fedora Intel.)
+        args.extend(
+            [
+                "--disable-gpu-sandbox",
+                "--enable-native-gpu-memory-buffers",
+            ]
+        )
+    else:
+        args.extend(
+            [
+                "--disable-gpu-sandbox",
+                "--use-gl=angle",
+                f"--use-angle={'swiftshader' if use_soft else angle_backend}",
+            ]
+        )
+    # WebGPU enable flags (Vulkan / GL / SwiftShader) — never omit.
+    for flag in webgpu_force_flags(angle_backend):
+        key = flag.split("=", 1)[0]
+        if flag in args:
+            continue
+        if any(a == key or a.startswith(key + "=") for a in args):
+            continue
+        args.append(flag)
     if soft_or_weak:
         # Pace frames — uncapped SwiftShader burns CPU and freeroam feels like 1 FPS
         # while the site FPS counter still reports ~50+. Keep vsync / frame limit ON.
@@ -1243,24 +1579,8 @@ def build_launch_args(
                 "--enable-accelerated-video-decode",
             ]
         )
-    if use_vk or use_soft:
-        # Hardware RADV or software SwiftShader ICD for Dawn/WebGPU.
-        args.append("--enable-vulkan")
+    # --enable-vulkan / --use-webgpu-adapter* come from webgpu_force_flags above.
     if use_soft:
-        args.append("--enable-unsafe-swiftshader")
-        # Critical for Chromebook: Dawn WebGPU must pick SwiftShader, not missing Vulkan
-        # (site error: Graphics WebGPU / GPU-ADAPTER-LINUX / Not ready).
-        for flag in (
-            "--use-webgpu-adapter=swiftshader",
-            "--use-vulkan=swiftshader",
-            "--enable-dawn-features=allow_unsafe_apis",
-            "--disable-gpu-driver-bug-workarounds",
-            "--ignore-gpu-blocklist",
-        ):
-            if flag not in args and not any(
-                a.startswith(flag.split("=")[0] + "=") for a in args if "=" in flag
-            ):
-                args.append(flag)
         # Chromebook / MX: NEVER --in-process-gpu — deadlocks SwiftShader WebGPU
         # and freezes the whole window on Dell Chromebook 1.
         args = [a for a in args if a != "--in-process-gpu"]
@@ -1356,8 +1676,11 @@ def start_chrome(args: list, env: Optional[dict] = None) -> subprocess.Popen:
         soft = bool(getattr(args, "_nfsu2_soft", False))
     except Exception:
         soft = False
+    # Only treat as software when we intentionally chose SwiftShader ANGLE.
+    # Do NOT scan for --enable-unsafe-swiftshader — that flag used to leak onto
+    # the GL path and incorrectly pinned VK_ICD to SwiftShader (Fedora stutter).
     joined = " ".join(str(a) for a in args)
-    if "swiftshader" in joined.lower() or "--enable-unsafe-swiftshader" in joined:
+    if "--use-angle=swiftshader" in joined or "--use-webgpu-adapter=swiftshader" in joined:
         soft = True
     try:
         from . import bootstrap
@@ -1392,6 +1715,35 @@ def start_chrome(args: list, env: Optional[dict] = None) -> subprocess.Popen:
         run_env.pop("MESA_VK_DEVICE_SELECT", None)
         run_env["ANGLE_DEFAULT_PLATFORM"] = "swiftshader"
         run_env["CHROME_HEADLESS"] = "0"
+    else:
+        # Hardware path: pin host ICD (Intel ANV / AMD RADV / NVIDIA) when known.
+        # Never leave a stale SwiftShader / RADV pin from a previous soft session.
+        host_icd = preferred_host_vulkan_icd()
+        if host_icd:
+            run_env["VK_ICD_FILENAMES"] = host_icd
+            run_env["VK_DRIVER_FILES"] = host_icd
+            xbmc.log(f"[nfsu2] host Vulkan ICD: {host_icd}", xbmc.LOGINFO)
+        else:
+            for key in ("VK_ICD_FILENAMES", "VK_DRIVER_FILES"):
+                val = (run_env.get(key) or "").lower()
+                if "swiftshader" in val or "lavapipe" in val:
+                    run_env.pop(key, None)
+        vendor = primary_gpu_vendor()
+        if vendor == "intel":
+            run_env["MESA_VK_DEVICE_SELECT"] = "8086:*"
+            run_env["ANGLE_DEFAULT_PLATFORM"] = "vulkan" if has_usable_vulkan() else "gl"
+        elif vendor == "amd":
+            run_env["MESA_VK_DEVICE_SELECT"] = "1002:*"
+            run_env["ANGLE_DEFAULT_PLATFORM"] = "vulkan" if has_usable_vulkan() else "gl"
+        elif vendor == "nvidia":
+            run_env.pop("MESA_VK_DEVICE_SELECT", None)
+            run_env["ANGLE_DEFAULT_PLATFORM"] = "vulkan" if has_usable_vulkan() else "gl"
+        else:
+            run_env.pop("MESA_VK_DEVICE_SELECT", None)
+            if has_usable_vulkan():
+                run_env.setdefault("ANGLE_DEFAULT_PLATFORM", "vulkan")
+        run_env.pop("LIBGL_ALWAYS_SOFTWARE", None)
+        run_env.pop("GALLIUM_DRIVER", None)
     if not run_env.get("DISPLAY") and has_x11() and os.path.isdir("/tmp/.X11-unix"):
         try:
             for name in sorted(os.listdir("/tmp/.X11-unix")):
@@ -1406,6 +1758,7 @@ def start_chrome(args: list, env: Optional[dict] = None) -> subprocess.Popen:
         args = [args[0], "--ozone-platform=wayland"] + args[1:]
     # Hide OS pointer before kiosk paints (CSS cursor:none alone is late on Chromebook).
     try:
+        run_env = apply_cursor_hide_env(run_env)
         hide_system_cursor_x11()
     except Exception as cur_exc:
         xbmc.log(f"[nfsu2] cursor hide: {cur_exc}", xbmc.LOGDEBUG)
@@ -1415,9 +1768,19 @@ def start_chrome(args: list, env: Optional[dict] = None) -> subprocess.Popen:
         run_env = audio_mod.apply_audio_env(run_env)
     except Exception as aexc:
         xbmc.log(f"[nfsu2] audio env: {aexc}", xbmc.LOGWARNING)
+    # Desktop hardware: drop accidental soft pins and prefer high-performance GPU.
+    if not soft and is_desktop_host() and not needs_software_gpu():
+        run_env.pop("LIBGL_ALWAYS_SOFTWARE", None)
+        run_env.pop("GALLIUM_DRIVER", None)
+        run_env.pop("CHROME_HEADLESS", None)
+        # Discourage Chrome from picking a low-power / SwiftShader adapter.
+        run_env.setdefault("VK_LOADER_DRIVERS_DISABLE", "libvulkan_lvp*")
     xbmc.log(
         f"[nfsu2] start_chrome soft={soft} chromebook={is_chromebook()} "
+        f"desktop={is_desktop_host()} cft={is_bundled_cft(binary)} "
         f"DISPLAY={run_env.get('DISPLAY','')} VK_ICD={run_env.get('VK_ICD_FILENAMES','')} "
+        f"ANGLE={run_env.get('ANGLE_DEFAULT_PLATFORM','')} "
+        f"LD={((run_env.get('LD_LIBRARY_PATH') or '')[:180])} "
         f"audio={run_env.get('NFSU2_AUDIO_BACKEND','')} sink={run_env.get('PULSE_SINK','')} "
         f"alsa={run_env.get('NFSU2_ALSA_DEVICE','')}",
         xbmc.LOGINFO,
@@ -1429,6 +1792,19 @@ def start_chrome(args: list, env: Optional[dict] = None) -> subprocess.Popen:
         start_new_session=True,
         env=run_env,
     )
+    # Best-effort: raise Chrome scheduling priority vs Kodi on desktop.
+    if not soft and is_desktop_host():
+        try:
+            os.setpriority(os.PRIO_PROCESS, proc.pid, -5)
+        except Exception:
+            try:
+                subprocess.Popen(
+                    ["renice", "-n", "-5", "-p", str(proc.pid)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            except OSError:
+                pass
     # Best-effort raise on X11 (wmctrl / xdotool if present)
     if has_x11():
         for helper, hargs in (
