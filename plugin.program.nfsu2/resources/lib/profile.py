@@ -324,7 +324,12 @@ def sync_addon_settings_into_profile(prof: Optional[Profile] = None) -> Profile:
         if val:
             # nfsu2.xyz language enum is lowercase (polish, english, …)
             if ini_key == "language":
-                val = val.lower()
+                try:
+                    from . import langutil
+
+                    val = langutil.normalize_game_language(val) or val.lower()
+                except Exception:
+                    val = val.lower()
             prof.set(ini_key, val, persist=False)
             written.append(f"{ini_key}={prof.get(ini_key)}")
     for setting_id, (ini_key, _default_on) in bool_map.items():

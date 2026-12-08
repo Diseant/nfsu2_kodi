@@ -81,9 +81,11 @@ CATALOG: Dict[str, Setting] = {
     'language': {
         "env": 'NFSU2_LANGUAGE',
         "kind": 'enum',
+        # Keep in sync with live nfsu2.xyz language map (see langutil.GAME_LANGUAGE_KEYS).
         "vals": (
-            "English|Polish|German|French|Spanish|Italian|Portuguese|Dutch|"
-            "Russian|Czech|Hungarian|Swedish|Danish|Finnish|Norwegian|Japanese|Korean|Chinese"
+            "English|French|German|Italian|Spanish|Dutch|Swedish|Danish|Finnish|"
+            "Korean|Chinese|Japanese|Russian|Thai|Portuguese|Polish|Turkish|"
+            "Hungarian|Ukrainian|Czech|Slovak|Greek"
         ),
     },
     'license_plate': {"env": 'NFSU2_LICENSE_PLATE', "kind": 'plate', "vals": None},

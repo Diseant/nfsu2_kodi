@@ -141,6 +141,8 @@ def write_launch_config(
     backend: str,
     display_mode: str,
     cloud_seed: str = "",
+    inject_profile: bool = True,
+    port_id: str = "nfsu2",
 ) -> str:
     cfg = {
         "url": url,
@@ -155,6 +157,8 @@ def write_launch_config(
         "addon_path": _addon_fs_path(),
         "display_mode": display_mode,
         "cloud_seed": cloud_seed or "",
+        "inject_profile": bool(inject_profile),
+        "port_id": port_id or "nfsu2",
     }
     path = config_path()
     with open(path, "w", encoding="utf-8") as fh:
@@ -470,6 +474,15 @@ def launch(
         _log(f"Kodi volume snapshot {vol}% muted={muted}")
     except Exception as vol_exc:
         _log(f"volume snapshot: {vol_exc}")
+    try:
+        from . import ports as ports_mod
+
+        active_port = ports_mod.get_port()
+        inject_profile = bool(active_port.inject_profile)
+        port_id = active_port.id
+    except Exception:
+        inject_profile = True
+        port_id = "nfsu2"
     write_launch_config(
         url=url,
         ini_text=ini,
@@ -479,6 +492,8 @@ def launch(
         backend=backend,
         display_mode=mode,
         cloud_seed=cloud_seed,
+        inject_profile=inject_profile,
+        port_id=port_id,
     )
 
     _log(f"mode={mode} backend={backend} url={url}")
@@ -521,7 +536,7 @@ def launch(
         wrapper = write_wrapper_script()
         _log(f"launching handoff outside kodi cgroup: {wrapper}")
 
-        _splash("Starting nfsu2.xyz — releasing display…")
+        _splash(f"Starting {port_id} — releasing display…")
         try:
             if mute_kodi:
                 try:
@@ -556,7 +571,7 @@ def launch(
     return launcher_mod.launch_site_inplace(
         url,
         backend=backend,
-        inject_profile=True,
+        inject_profile=inject_profile,
         auto_play=auto_play,
         kiosk=kiosk,
         mute_kodi=mute_kodi,

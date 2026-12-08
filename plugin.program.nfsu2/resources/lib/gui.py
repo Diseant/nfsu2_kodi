@@ -41,17 +41,42 @@ SOFT_RES_OPTS = ["800x450", "960x540", "1024x576", "1280x720"]
 QUALITY_OPTS = ["auto", "desktop", "intel_hd", "soft", "potato"]
 BOOL_OPTS = ["on", "off"]
 
-# (section_id, string_id, fallback, icon)
-NAV_DEFS = [
-    ("play", 30240, "Play", "icon-nav-play.png"),
-    ("cloud", 30241, "Cloud", "icon-nav-cloud.png"),
-    ("graphics", 30242, "Graphics", "icon-nav-graphics.png"),
-    ("game", 30243, "Game", "icon-nav-game.png"),
+# Plugin-only tabs (not on nfsu2.xyz nav) + icons for known site sections.
+_PLUGIN_NAV = [
     ("audio", 30244, "Audio", "icon-nav-audio.png"),
-    ("mods", 30245, "Mods", "icon-nav-mods.png"),
-    ("controls", 30246, "Controller", "icon-nav-pad.png"),
     ("runtime", 30247, "Runtime", "icon-nav-runtime.png"),
-    ("about", 30248, "Info", "icon-nav-info.png"),
+]
+_NAV_ICONS = {
+    "play": "icon-nav-play.png",
+    "saves": "icon-nav-cloud.png",
+    "cloud": "icon-nav-cloud.png",
+    "online": "icon-nav-play.png",
+    "friends": "icon-nav-cloud.png",
+    "crews": "icon-nav-cloud.png",
+    "music": "icon-nav-audio.png",
+    "graphics": "icon-nav-graphics.png",
+    "game": "icon-nav-game.png",
+    "mods": "icon-nav-mods.png",
+    "controls": "icon-nav-pad.png",
+    "audio": "icon-nav-audio.png",
+    "runtime": "icon-nav-runtime.png",
+    "about": "icon-nav-info.png",
+}
+# Fallback when live fetch fails (mirrors site + plugin tabs).
+_NAV_FALLBACK = [
+    ("play", 30240, "Play"),
+    ("cloud", 30241, "Cloud"),
+    ("online", 30102, "Online"),
+    ("friends", 30103, "Friends"),
+    ("crews", 30104, "Crews"),
+    ("music", 30105, "Music"),
+    ("graphics", 30242, "Graphics"),
+    ("game", 30243, "Game"),
+    ("audio", 30244, "Audio"),
+    ("mods", 30245, "Mods"),
+    ("controls", 30246, "Controller"),
+    ("runtime", 30247, "Runtime"),
+    ("about", 30248, "Info"),
 ]
 
 
@@ -65,8 +90,50 @@ def _L(string_id: int, fallback: str = "") -> str:
     return fallback
 
 
-def _nav_items():
-    return [(sid, _L(num, fb), icon) for sid, num, fb, icon in NAV_DEFS]
+def _nav_items(sitemap: Optional[SiteMap] = None):
+    """
+    Build top nav from the live site menu (always current), then insert
+    plugin-only Audio/Runtime tabs. Site «saves» maps to Cloud settings.
+    """
+    items: List[Tuple[str, str, str]] = []
+    seen = set()
+
+    def _add(sid: str, title: str) -> None:
+        key = "cloud" if sid == "saves" else sid
+        if key in seen:
+            return
+        seen.add(key)
+        items.append((key, title, _NAV_ICONS.get(key, "icon-placeholder.png")))
+
+    live = []
+    if sitemap and sitemap.nav:
+        live = list(sitemap.nav)
+    if not live:
+        try:
+            from . import site as site_mod
+
+            live = site_mod.SiteClient().fetch_nav(localize=True)
+        except Exception:
+            live = []
+    if live:
+        for sid, title in live:
+            _add(sid, title)
+        # Insert plugin-only tabs before About (or at end)
+        insert_at = len(items)
+        for i, (sid, _t, _ic) in enumerate(items):
+            if sid == "about":
+                insert_at = i
+                break
+        for sid, num, fb, icon in reversed(_PLUGIN_NAV):
+            if sid in seen:
+                continue
+            items.insert(insert_at, (sid, _L(num, fb), icon))
+            seen.add(sid)
+        return items
+
+    for sid, num, fb in _NAV_FALLBACK:
+        _add(sid, _L(num, fb))
+    return items
 
 
 def _bi(text: str) -> str:
@@ -83,13 +150,15 @@ def _seed_status_label() -> str:
 
     seed = read_cloud_seed()
     if not seed:
-        return "BRAK — ustaw przed grą"
+        return _L(30273, "NOT SET — set before Play")
     tokens = seed_word_tokens(seed)
     _canon, err = validate_cloud_seed(seed)
     tail = tokens[-1] if tokens else ""
     if err:
         return err
-    return f"OK ({len(tokens)} słów, …{tail})"
+    return _L(30274, "OK ({0} words, …{1})").replace("{0}", str(len(tokens))).replace(
+        "{1}", tail
+    )
 
 
 def _safe_set(setting_id: str, value: str) -> None:
@@ -108,20 +177,35 @@ class MainWindow(xbmcgui.WindowXML):
         self._filling = False
 
     def onInit(self) -> None:  # noqa: N802
+        try:
+            from . import langutil
+            from . import ports
+
+            ports.sync_site_url_from_port()
+            langutil.ensure_game_language()
+        except Exception as exc:
+            xbmc.log(f"[nfsu2] init lang/port: {exc}", xbmc.LOGDEBUG)
         self._set_brand()
         self.reload(force_players=True)
         self.setFocusId(NAV_LIST)
 
     def _set_brand(self) -> None:
         try:
-            self.getControl(LBL_BRAND).setLabel(_bi("Underground 2 Revived"))
+            from . import ports
+
+            port = ports.get_port()
+            brand = port.display_name if port.id != "nfsu2" else "Underground 2 Revived"
+        except Exception:
+            brand = "Underground 2 Revived"
+        try:
+            self.getControl(LBL_BRAND).setLabel(_bi(brand))
         except Exception:
             pass
         try:
-            self.getControl(BTN_PLAY).setLabel("[B][I]Graj[/I][/B]")
-            self.getControl(BTN_MENU).setLabel("[B][I]Cloud[/I][/B]")
-            self.getControl(BTN_REFRESH).setLabel("[I]Odśwież[/I]")
-            self.getControl(BTN_SETTINGS).setLabel("[I]Runtime[/I]")
+            self.getControl(BTN_PLAY).setLabel(f"[B][I]{_L(30240, 'Play')}[/I][/B]")
+            self.getControl(BTN_MENU).setLabel(f"[B][I]{_L(30241, 'Cloud')}[/I][/B]")
+            self.getControl(BTN_REFRESH).setLabel(f"[I]{_L(30136, 'Refresh')}[/I]")
+            self.getControl(BTN_SETTINGS).setLabel(f"[I]{_L(30247, 'Runtime')}[/I]")
         except Exception:
             pass
 
@@ -129,6 +213,12 @@ class MainWindow(xbmcgui.WindowXML):
         focus = None
         try:
             focus = self.getFocusId()
+        except Exception:
+            pass
+        try:
+            from . import site as site_mod
+
+            site_mod.clear_cache()
         except Exception:
             pass
         self.sitemap = build_sitemap(force_players=force_players)
@@ -145,6 +235,7 @@ class MainWindow(xbmcgui.WindowXML):
             )
         except Exception:
             pass
+        self._set_brand()
         self._fill_nav()
         self._fill_players()
         self._fill_section(self.section, preserve_focus=True)
@@ -152,6 +243,12 @@ class MainWindow(xbmcgui.WindowXML):
             footer = "Seed: " + _seed_status_label()
             if self.sitemap.game and self.sitemap.game.get("rev"):
                 footer += f"  ·  rev {self.sitemap.game['rev']}"
+            try:
+                from . import ports
+
+                footer += f"  ·  {ports.get_port().tag}"
+            except Exception:
+                pass
             self.getControl(LBL_FOOTER).setLabel(f"[I]{footer}[/I]")
         except Exception:
             pass
@@ -173,7 +270,7 @@ class MainWindow(xbmcgui.WindowXML):
         ctrl = self.getControl(NAV_LIST)
         ctrl.reset()
         selected = 0
-        for i, (sid, title, icon_name) in enumerate(_nav_items()):
+        for i, (sid, title, icon_name) in enumerate(_nav_items(self.sitemap)):
             li = xbmcgui.ListItem(label=title)
             li.setProperty("section", sid)
             icon = self._nav_icon(icon_name)
@@ -190,26 +287,69 @@ class MainWindow(xbmcgui.WindowXML):
     def _fill_players(self) -> None:
         p = (self.sitemap.players if self.sitemap else None) or {}
         try:
-            self.getControl(LBL_TOTAL).setLabel(f"{p.get('players', '–')} łącznie")
+            self.getControl(LBL_TOTAL).setLabel(
+                f"{p.get('players', '–')} {_L(30275, 'total')}"
+            )
             self.getControl(LBL_ROAM).setLabel(f"{p.get('roam', '–')} free roam")
             self.getControl(LBL_ONLINE).setLabel(f"{p.get('online', '–')} Online")
         except Exception:
             pass
 
     def _rows_for(self, section: str) -> List[Row]:
-        """Full nfsu2.xyz catalog rows for the active tab (+ plugin-only actions)."""
+        """Full site catalog rows for the active tab (+ plugin-only actions)."""
         prof = get_profile()
         rows: List[Row] = []
 
+        try:
+            from . import ports
+
+            port = ports.get_port()
+        except Exception:
+            port = None
+
         if section == "play":
-            rows.append(("Start freeroam", "OK = Graj", "launch_play"))
-            rows.append(("Seed Cloud", _seed_status_label(), "edit_cloud_seed"))
+            rows.append(
+                (
+                    _L(30276, "Start freeroam"),
+                    f"OK = {_L(30240, 'Play')}",
+                    "launch_play",
+                )
+            )
+            rows.append(
+                (
+                    _L(30280, "Game port"),
+                    (port.display_name if port else "Underground 2 Revived"),
+                    "select_port",
+                )
+            )
+            if port is None or getattr(port, "family", "ug2") == "ug2":
+                rows.append(("Seed Cloud", _seed_status_label(), "edit_cloud_seed"))
         elif section == "cloud":
             rows.append(("Seed Cloud", _seed_status_label(), "edit_cloud_seed"))
+        elif section in ("friends", "crews", "music", "online"):
+            hint = ""
+            if self.sitemap and section in self.sitemap.sections:
+                hint = self.sitemap.sections[section].hint or ""
+            if hint:
+                rows.append((hint, port.tag if port else "nfsu2.xyz", ""))
+            rows.append(
+                (
+                    _L(30277, "Open on site"),
+                    f"#{section}",
+                    f"open:#{section}",
+                )
+            )
+            if section == "music":
+                for key in ("songs", "race_music", "sound"):
+                    if key in CATALOG:
+                        rows.append(
+                            (label_for(key), (prof.get(key) or "—"), key)
+                        )
+            return rows
         elif section == "controls":
             from . import padmap
 
-            rows.append(("Kontroler preset", padmap.pad_preset(), "pad_preset"))
+            rows.append((_L(30246, "Controller") + " preset", padmap.pad_preset(), "pad_preset"))
         elif section == "audio":
             backend = (ADDON.getSetting("chrome_audio_backend") or "auto").strip() or "auto"
             force_unmute = (ADDON.getSetting("chrome_force_unmute") or "true").lower()
@@ -277,12 +417,26 @@ class MainWindow(xbmcgui.WindowXML):
             rev = ""
             if self.sitemap and self.sitemap.game and self.sitemap.game.get("rev"):
                 rev = str(self.sitemap.game.get("rev"))
+            tag = port.tag if port else "nfsu2.xyz"
             return [
-                (_L(30243, "Game"), "nfsu2.xyz", ""),
+                (_L(30280, "Game port"), port.display_name if port else tag, "select_port"),
+                (_L(30243, "Game"), tag, ""),
                 (_L(30250, "Add-on"), f"rev {rev or '—'}", ""),
-                (_L(30137, "Settings"), f"{len(CATALOG)} nfsu2.xyz", ""),
+                (_L(30137, "Settings"), f"{len(CATALOG)} keys", ""),
                 (_L(30138, "Discord"), _L(30251, "community help"), ""),
             ]
+
+        # Generic non-ug2 port: keep Play/Runtime/About lean
+        if port is not None and getattr(port, "family", "ug2") != "ug2":
+            if section not in ("play", "runtime", "about", "audio"):
+                rows.append(
+                    (
+                        _L(30277, "Open on site"),
+                        port.site_url,
+                        f"open:#{section}" if getattr(port, "hash_sections", False) else "launch_play",
+                    )
+                )
+                return rows
 
         for key in section_keys(section):
             if key not in CATALOG:
@@ -297,8 +451,8 @@ class MainWindow(xbmcgui.WindowXML):
             if key == "roam_name" and not val:
                 val = ADDON.getSetting("roam_name") or ""
             display = (val or "—").strip() or "—"
-            if len(display) > 42:
-                display = display[:39] + "…"
+            if len(display) > 36:
+                display = display[:33] + "…"
             rows.append((label_for(key), display, key))
         return rows
 
@@ -315,6 +469,10 @@ class MainWindow(xbmcgui.WindowXML):
         titles = {
             "play": _L(30240, "Play"),
             "cloud": _L(30241, "Cloud"),
+            "online": _L(30102, "Online"),
+            "friends": _L(30103, "Friends"),
+            "crews": _L(30104, "Crews"),
+            "music": _L(30105, "Music"),
             "graphics": _L(30242, "Graphics"),
             "game": _L(30243, "Game"),
             "audio": _L(30244, "Audio"),
@@ -323,9 +481,18 @@ class MainWindow(xbmcgui.WindowXML):
             "runtime": _L(30247, "Runtime"),
             "about": _L(30248, "Info"),
         }
+        # Prefer live localized site titles when present
+        if self.sitemap and self.section in (self.sitemap.sections or {}):
+            live_title = self.sitemap.sections[self.section].title
+            if live_title:
+                titles[self.section] = live_title
         hints = {
             "play": _L(30260, "Start + roam/online. OK = edit / cycle values."),
             "cloud": _L(30261, "Cloud seed + online/roam options from nfsu2.xyz."),
+            "online": _L(30281, "Online options from the live site menu."),
+            "friends": _L(30282, "Friends — managed on the live site."),
+            "crews": _L(30283, "Crews — managed on the live site."),
+            "music": _L(30284, "Music / playlist options from the site."),
             "graphics": _L(30262, "Full graphics (fps, resolution, HUD, snow…)."),
             "game": _L(30263, "Game / intro options from nfsu2.xyz."),
             "audio": _L(30264, "Game audio + Chrome backend (Pulse/ALSA) for Chromebook."),
@@ -334,6 +501,10 @@ class MainWindow(xbmcgui.WindowXML):
             "runtime": _L(30267, "Quality profile, ANGLE, soft resolution, CFT."),
             "about": _L(30268, "Fan client · full settings catalog."),
         }
+        if self.sitemap and self.section in (self.sitemap.sections or {}):
+            live_hint = self.sitemap.sections[self.section].hint
+            if live_hint:
+                hints[self.section] = live_hint
         try:
             self.getControl(LBL_TITLE).setLabel(_bi(titles.get(self.section, self.section)))
         except Exception:
@@ -410,7 +581,10 @@ class MainWindow(xbmcgui.WindowXML):
         if control_id == BTN_REFRESH:
             self.reload(force_players=True)
             xbmcgui.Dialog().notification(
-                ADDON.getAddonInfo("name"), "Odświeżono", xbmcgui.NOTIFICATION_INFO, 2000
+                ADDON.getAddonInfo("name"),
+                _L(30278, "Menu refreshed from site"),
+                xbmcgui.NOTIFICATION_INFO,
+                2000,
             )
             return
         if control_id == BTN_SETTINGS:
@@ -440,6 +614,13 @@ class MainWindow(xbmcgui.WindowXML):
             return
         if action == "launch_play":
             self._launch(auto_play=True)
+            return
+        if action == "select_port":
+            self._select_port()
+            return
+        if action.startswith("open:#"):
+            sec = action.split(":", 1)[1].lstrip("#") or "play"
+            self._launch(auto_play=False, section=sec)
             return
         if action == "edit_cloud_seed":
             self._edit_cloud_seed()
@@ -501,6 +682,36 @@ class MainWindow(xbmcgui.WindowXML):
         # Full catalog key — in-menu cycle / select / text
         self._edit_key(action)
 
+    def _select_port(self) -> None:
+        from . import ports
+
+        choices = ports.port_choices()
+        labels = [lab for _pid, lab in choices]
+        cur = ports.get_port().id
+        pre = 0
+        for i, (pid, _lab) in enumerate(choices):
+            if pid == cur:
+                pre = i
+                break
+        idx = xbmcgui.Dialog().select(_L(30280, "Game port"), labels, preselect=pre)
+        if idx < 0:
+            return
+        port = ports.set_active_port(choices[idx][0])
+        try:
+            from . import site as site_mod
+
+            site_mod.clear_cache()
+        except Exception:
+            pass
+        self.section = "play"
+        self.reload(force_players=True)
+        xbmcgui.Dialog().notification(
+            ADDON.getAddonInfo("name"),
+            port.display_name,
+            xbmcgui.NOTIFICATION_INFO,
+            2000,
+        )
+
     def _cycle_addon(
         self, setting_id: str, options: List[str], *, also_profile: Optional[str] = None
     ) -> None:
@@ -528,7 +739,7 @@ class MainWindow(xbmcgui.WindowXML):
         dialog = xbmcgui.Dialog()
         cur = (ADDON.getSetting("chrome_audio_device") or "").strip()
         value = dialog.input(
-            "ALSA/Pulse device (puste = Kodi)",
+            _L(30162, "Audio device override (empty = Kodi)"),
             cur,
             type=xbmcgui.INPUT_ALPHANUM,
         )
@@ -553,7 +764,10 @@ class MainWindow(xbmcgui.WindowXML):
                 pass
             self._fill_section(self.section, preserve_focus=True)
             xbmcgui.Dialog().notification(
-                ADDON.getAddonInfo("name"), f"Głośność {nxt}%", xbmcgui.NOTIFICATION_INFO, 1200
+                ADDON.getAddonInfo("name"),
+                f"{_L(30253, 'Kodi volume')} {nxt}%",
+                xbmcgui.NOTIFICATION_INFO,
+                1200,
             )
         except Exception as exc:
             xbmcgui.Dialog().notification(
@@ -568,7 +782,7 @@ class MainWindow(xbmcgui.WindowXML):
             self._fill_section(self.section, preserve_focus=True)
             xbmcgui.Dialog().notification(
                 ADDON.getAddonInfo("name"),
-                f"{'Wyciszono' if muted else 'Odciszono'} ({vol}%)",
+                f"{_L(30254, 'Mute') if muted else _L(30253, 'Kodi volume')} ({vol}%)",
                 xbmcgui.NOTIFICATION_INFO,
                 1200,
             )
@@ -588,7 +802,7 @@ class MainWindow(xbmcgui.WindowXML):
     def _edit_cdp_port(self) -> None:
         dialog = xbmcgui.Dialog()
         cur = ADDON.getSetting("cdp_port") or "9222"
-        value = dialog.input("Port CDP", cur, type=xbmcgui.INPUT_NUMERIC)
+        value = dialog.input(_L(30145, "CDP port"), cur, type=xbmcgui.INPUT_NUMERIC)
         if value is None or value == "":
             return
         _safe_set("cdp_port", str(int(value)))
@@ -597,7 +811,7 @@ class MainWindow(xbmcgui.WindowXML):
     def _edit_roam_name(self) -> None:
         dialog = xbmcgui.Dialog()
         cur = ADDON.getSetting("roam_name") or get_profile().get("roam_name") or ""
-        value = dialog.input("Nick freeroam", cur, type=xbmcgui.INPUT_ALPHANUM)
+        value = dialog.input(_L(30200, "Freeroam name"), cur, type=xbmcgui.INPUT_ALPHANUM)
         if value is None:
             return
         _safe_set("roam_name", value.strip())
@@ -628,15 +842,21 @@ class MainWindow(xbmcgui.WindowXML):
     def _install_runtime(self) -> None:
         dialog = xbmcgui.Dialog()
         dialog.notification(
-            ADDON.getAddonInfo("name"), "Pobieranie runtime…", xbmcgui.NOTIFICATION_INFO, 2000
+            ADDON.getAddonInfo("name"),
+            _L(30190, "Repairing Chrome for Testing…"),
+            xbmcgui.NOTIFICATION_INFO,
+            2000,
         )
         try:
             from . import runtime as runtime_mod
 
             path = runtime_mod.ensure_runtime(force_download=True)
-            dialog.ok("Runtime", f"OK\n{path}" if path else "Błąd pobierania")
+            dialog.ok(
+                _L(30247, "Runtime"),
+                f"OK\n{path}" if path else _L(30132, "Could not start the game session."),
+            )
         except Exception as exc:
-            dialog.ok("Runtime", str(exc))
+            dialog.ok(_L(30247, "Runtime"), str(exc))
         self._fill_section(self.section, preserve_focus=True)
 
     def _edit_cloud_seed(self) -> None:
@@ -645,7 +865,7 @@ class MainWindow(xbmcgui.WindowXML):
         dialog = xbmcgui.Dialog()
         current = read_cloud_seed()
         value = dialog.input(
-            "Seed / hasło Cloud (nfsu2-xyz + 8 słów)",
+            _L(30211, "8-word passphrase from nfsu2.xyz Saves — only way back to cloud data"),
             current,
             type=xbmcgui.INPUT_ALPHANUM,
         )
@@ -659,7 +879,9 @@ class MainWindow(xbmcgui.WindowXML):
         else:
             dialog.notification(
                 ADDON.getAddonInfo("name"),
-                f"Seed OK ({words} słów)",
+                _L(30274, "OK ({0} words, …{1})")
+                .replace("{0}", str(words))
+                .replace("{1}", ""),
                 xbmcgui.NOTIFICATION_INFO,
                 3000,
             )
@@ -670,15 +892,22 @@ class MainWindow(xbmcgui.WindowXML):
             pass
 
     def _edit_key(self, key: str) -> None:
-        """In-menu edit for any nfsu2.xyz catalog key — never Addon Settings."""
+        """In-menu edit for any catalog key — never Addon Settings."""
         prof = get_profile()
         current = prof.get(key)
         if key == "language":
             current = current or (ADDON.getSetting("language_pref") or "english")
+            try:
+                from . import langutil
+
+                options = langutil.language_options()
+            except Exception:
+                options = resolve_options(key)
+        else:
+            options = resolve_options(key)
         if key == "fps":
             current = current or (ADDON.getSetting("fps_pref") or "24")
 
-        options = resolve_options(key)
         dialog = xbmcgui.Dialog()
         if options:
             if len(options) <= 8:
@@ -699,6 +928,11 @@ class MainWindow(xbmcgui.WindowXML):
             prof.set(key, value)
             if key == "language":
                 _safe_set("language_pref", value)
+                try:
+                    # User override — stop auto-follow until they re-enable it
+                    _safe_set("language_follow_kodi", "false")
+                except Exception:
+                    pass
             if key == "fps":
                 _safe_set("fps_pref", value)
             if key == "gamepad":
@@ -739,6 +973,12 @@ class MainWindow(xbmcgui.WindowXML):
         from . import session
         from .profile import sync_addon_settings_into_profile
 
+        try:
+            from . import langutil
+
+            langutil.ensure_game_language()
+        except Exception:
+            pass
         sync_addon_settings_into_profile(get_profile())
         try:
             from . import quality as quality_mod
@@ -751,7 +991,7 @@ class MainWindow(xbmcgui.WindowXML):
             write_cloud_seed(seed)
 
         sec = section or ("play" if auto_play else self.section)
-        if sec in ("cloud", "runtime", "about"):
+        if sec in ("cloud", "runtime", "about", "audio"):
             sec = "play"
         ok, msg = session.play_game(
             section=sec,

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Live client for public nfsu2.xyz pages and JSON endpoints."""
+"""Live client for public game-port pages and JSON endpoints (nfsu2.xyz primary)."""
 
 from __future__ import annotations
 
@@ -11,11 +11,11 @@ from typing import Any, Dict, List, Optional, Tuple
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-USER_AGENT = "plugin.program.nfsu2/1.0 (Kodi; Underground 2 Revived bridge)"
+USER_AGENT = "plugin.program.nfsu2/1.8.0 (Kodi; Underground 2 Revived bridge)"
 DEFAULT_BASE = "https://nfsu2.xyz"
 REQUEST_TIMEOUT = 20
 
-# Fallback nav if HTML parse fails (mirrors current site structure).
+# Fallback nav if HTML parse fails (mirrors current nfsu2.xyz structure).
 FALLBACK_NAV: List[Tuple[str, str]] = [
     ("play", "Play"),
     ("saves", "Saves"),
@@ -29,6 +29,24 @@ FALLBACK_NAV: List[Tuple[str, str]] = [
     ("controls", "Controls"),
     ("about", "About"),
 ]
+
+# Known section → Kodi string id (for translating live English site labels).
+NAV_STRING_IDS: Dict[str, int] = {
+    "play": 30240,
+    "saves": 30101,
+    "cloud": 30241,
+    "online": 30102,
+    "friends": 30103,
+    "crews": 30104,
+    "music": 30105,
+    "graphics": 30242,
+    "game": 30243,
+    "mods": 30245,
+    "controls": 30246,
+    "audio": 30244,
+    "runtime": 30247,
+    "about": 30248,
+}
 
 _cache: Dict[str, Tuple[float, Any]] = {}
 
@@ -134,9 +152,50 @@ def parse_nav(html: str) -> List[Tuple[str, str]]:
     return out or list(FALLBACK_NAV)
 
 
+def default_base_url() -> str:
+    try:
+        from . import ports
+
+        return ports.site_client_base()
+    except Exception:
+        return DEFAULT_BASE
+
+
+def localize_nav_label(section_id: str, fallback: str = "") -> str:
+    """Translate a site nav id using Kodi addon strings when available."""
+    sid = NAV_STRING_IDS.get((section_id or "").lower())
+    if sid:
+        try:
+            import xbmcaddon
+
+            text = xbmcaddon.Addon().getLocalizedString(sid)
+            if text and not str(text).startswith("$"):
+                return text
+        except Exception:
+            pass
+    return fallback or (section_id or "").title()
+
+
+def parse_sec_ids(html: str) -> List[str]:
+    """All data-sec / #sec-* ids found in the live HTML (for CDP menu whitelist)."""
+    found: List[str] = []
+    seen = set()
+    for m in re.finditer(r'data-sec=["\']([a-z0-9_-]+)["\']', html or "", re.I):
+        sid = m.group(1).lower()
+        if sid not in seen:
+            seen.add(sid)
+            found.append(sid)
+    for m in re.finditer(r'id=["\']sec-([a-z0-9_-]+)["\']', html or "", re.I):
+        sid = m.group(1).lower()
+        if sid not in seen:
+            seen.add(sid)
+            found.append(sid)
+    return found
+
+
 class SiteClient:
-    def __init__(self, base_url: str = DEFAULT_BASE, players_ttl: float = 20.0) -> None:
-        self.base = _normalize_base(base_url)
+    def __init__(self, base_url: str = "", players_ttl: float = 20.0) -> None:
+        self.base = _normalize_base(base_url or default_base_url())
         self.players_ttl = max(5.0, float(players_ttl))
 
     def url(self, path: str = "") -> str:
@@ -154,8 +213,8 @@ class SiteClient:
     def fetch_html(self) -> str:
         return http_get_text(self.url("/"))
 
-    def fetch_nav(self) -> List[Tuple[str, str]]:
-        key = f"nav:{self.base}"
+    def fetch_nav(self, *, localize: bool = True) -> List[Tuple[str, str]]:
+        key = f"nav:{self.base}:loc={int(bool(localize))}"
         cached = _get_cached(key, 60.0)
         if cached is not None:
             return cached
@@ -163,16 +222,66 @@ class SiteClient:
             items = parse_nav(self.fetch_html())
         except (URLError, HTTPError, TimeoutError, OSError, ValueError):
             items = list(FALLBACK_NAV)
+        if localize:
+            items = [(sid, localize_nav_label(sid, label)) for sid, label in items]
         return _set_cached(key, items)
 
+    def fetch_menu_snapshot(self) -> Dict[str, Any]:
+        """
+        Full live menu snapshot: nav tabs + section ids for CDP whitelist.
+        Always prefers the live HTML so the plugin tracks the site version.
+        """
+        key = f"menu:{self.base}"
+        cached = _get_cached(key, 45.0)
+        if cached is not None:
+            return cached
+        out: Dict[str, Any] = {
+            "nav": list(FALLBACK_NAV),
+            "sec_ids": [sid for sid, _ in FALLBACK_NAV],
+            "ok": False,
+        }
+        try:
+            html = self.fetch_html()
+            nav = parse_nav(html)
+            secs = parse_sec_ids(html)
+            # Ensure every nav entry is represented in sec_ids
+            for sid, _lab in nav:
+                if sid not in secs:
+                    secs.append(sid)
+            out = {
+                "nav": [(sid, localize_nav_label(sid, lab)) for sid, lab in nav],
+                "sec_ids": secs,
+                "ok": True,
+            }
+        except (URLError, HTTPError, TimeoutError, OSError, ValueError):
+            out["nav"] = [
+                (sid, localize_nav_label(sid, lab)) for sid, lab in FALLBACK_NAV
+            ]
+        return _set_cached(key, out)
+
+    def _port_path(self, attr: str, default: str) -> str:
+        try:
+            from . import ports
+
+            port = ports.get_port()
+            val = getattr(port, attr, None)
+            if val is None:
+                return default
+            return str(val)
+        except Exception:
+            return default
+
     def fetch_players(self, force: bool = False) -> Optional[Dict[str, Any]]:
+        path = self._port_path("players_path", "/players")
+        if not path:
+            return None
         key = f"players:{self.base}"
         if not force:
             cached = _get_cached(key, self.players_ttl)
             if cached is not None:
                 return cached
         try:
-            data = http_get_json(self.url("/players"))
+            data = http_get_json(self.url(path))
             if isinstance(data, dict):
                 return _set_cached(key, data)
         except (URLError, HTTPError, TimeoutError, OSError, ValueError, json.JSONDecodeError):
@@ -180,12 +289,15 @@ class SiteClient:
         return None
 
     def fetch_changelog(self) -> List[Dict[str, Any]]:
+        path = self._port_path("changelog_path", "/changelog.json")
+        if not path:
+            return []
         key = f"changelog:{self.base}"
         cached = _get_cached(key, 300.0)
         if cached is not None:
             return cached
         try:
-            data = http_get_json(self.url("/changelog.json"))
+            data = http_get_json(self.url(path))
             if isinstance(data, list):
                 return _set_cached(key, data)
         except (URLError, HTTPError, TimeoutError, OSError, ValueError, json.JSONDecodeError):
@@ -193,12 +305,15 @@ class SiteClient:
         return []
 
     def fetch_game_json(self) -> Optional[Dict[str, Any]]:
+        path = self._port_path("game_json_path", "/game.json")
+        if not path:
+            return None
         key = f"game:{self.base}"
         cached = _get_cached(key, 120.0)
         if cached is not None:
             return cached
         try:
-            data = http_get_json(self.url("/game.json"))
+            data = http_get_json(self.url(path))
             if isinstance(data, dict):
                 return _set_cached(key, data)
         except (URLError, HTTPError, TimeoutError, OSError, ValueError, json.JSONDecodeError):
@@ -206,12 +321,15 @@ class SiteClient:
         return None
 
     def fetch_build_json(self) -> Optional[Dict[str, Any]]:
+        path = self._port_path("build_json_path", "/build.json")
+        if not path:
+            return None
         key = f"build:{self.base}"
         cached = _get_cached(key, 120.0)
         if cached is not None:
             return cached
         try:
-            data = http_get_json(self.url("/build.json"))
+            data = http_get_json(self.url(path))
             if isinstance(data, dict):
                 return _set_cached(key, data)
         except (URLError, HTTPError, TimeoutError, OSError, ValueError, json.JSONDecodeError):

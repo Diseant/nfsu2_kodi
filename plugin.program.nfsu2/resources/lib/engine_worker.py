@@ -352,6 +352,9 @@ def main() -> int:
         for a in chrome_args
     ]
     game_url = url if url and not str(url).startswith("about:") else "https://nfsu2.xyz/#play"
+    inject_profile = bool(cfg.get("inject_profile", True))
+    port_id = str(cfg.get("port_id") or "nfsu2")
+    print(f"[nfsu2-engine] port={port_id} inject_profile={inject_profile} url={game_url}")
 
     env = os.environ.copy()
     cmd = chrome_args
@@ -518,14 +521,21 @@ def main() -> int:
             print(f"[nfsu2-engine] chrome exited before CDP (code={proc.returncode})")
             break
         try:
-            result = cdp.inject_settings_and_play(
-                port,
-                ini or "",
-                timeout=90.0 if attempt < 4 else 150.0,
-                auto_play=auto_play,
-                cloud_seed=cloud_seed,
-                navigate_url=game_url,
-            )
+            if inject_profile:
+                result = cdp.inject_settings_and_play(
+                    port,
+                    ini or "",
+                    timeout=90.0 if attempt < 4 else 150.0,
+                    auto_play=auto_play,
+                    cloud_seed=cloud_seed,
+                    navigate_url=game_url,
+                )
+            else:
+                result = cdp.navigate_kiosk_session(
+                    port,
+                    navigate_url=game_url,
+                    timeout=70.0 if attempt < 4 else 120.0,
+                )
             print(f"[nfsu2-engine] CDP: {result}", flush=True)
             cdp_ok = True
             # Persist freeroam nick discovered after cloud unlock back into addon settings

@@ -113,13 +113,23 @@ def play_game(
     On LE, engine.launch starts the wrapper then Quits Kodi; splash closes first.
     """
     gamespace.ensure_game_stub(ADDON_PATH)
-    base = ADDON.getSetting("site_url") or "https://nfsu2.xyz"
-    sec = section or "play"
-    # Never open bare marketing root — always #play (game CTA); other sections keep their hash.
-    if auto_play and sec in ("play", ""):
-        url = f"{base.rstrip('/')}/#play"
+    from . import ports
+
+    try:
+        from . import langutil
+
+        langutil.ensure_game_language()
+    except Exception as lexc:
+        xbmc.log(f"[nfsu2] language sync: {lexc}", xbmc.LOGDEBUG)
+
+    port = ports.sync_site_url_from_port()
+    sec = section or port.default_section or "play"
+    if auto_play and port.hash_sections:
+        url = ports.launch_url(port, section=port.default_section or "play")
+    elif port.hash_sections:
+        url = ports.launch_url(port, section=sec)
     else:
-        url = f"{base.rstrip('/')}/#{sec}"
+        url = ports.launch_url(port)
 
     def _L(sid: int, fallback: str) -> str:
         try:
@@ -209,11 +219,14 @@ def play_game(
                 return False, f"Display handoff failed:\n{detail}"
 
         if splash:
-            splash.set_status(
+            start_msg = (
                 _L(30188, "Starting game window…")
                 if desktop
                 else _L(30189, "Starting Underground 2 Revived…")
             )
+            if port.id != "nfsu2":
+                start_msg = _L(30188, "Starting game window…") + f" · {port.tag}"
+            splash.set_status(start_msg)
             xbmc.sleep(200)
             # Desktop/Chromebook: keep Kodi splash until Chrome window is up
             # (reduces flicker). LE handoff closes Kodi anyway.
@@ -224,10 +237,11 @@ def play_game(
                     pass
                 splash = None
 
+        do_auto = bool(auto_play and port.auto_play and sec in ("play", "", port.default_section))
         ok, msg = launcher.launch_site(
             url,
-            inject_profile=True,
-            auto_play=auto_play and sec in ("play", ""),
+            inject_profile=bool(port.inject_profile),
+            auto_play=do_auto,
             kiosk=True,
             mute_kodi=True,
         )

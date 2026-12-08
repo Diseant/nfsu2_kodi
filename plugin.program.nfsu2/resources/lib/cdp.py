@@ -19,7 +19,7 @@ import xbmc
 
 
 def _http_json(url: str, timeout: float = 5.0) -> Any:
-    req = Request(url, headers={"User-Agent": "plugin.program.nfsu2/1.7.50"})
+    req = Request(url, headers={"User-Agent": "plugin.program.nfsu2/1.8.0"})
     with urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
@@ -218,7 +218,11 @@ class CDPSession:
                     if _is_stray_browser_url(url, title):
                         continue
                     low = url.lower()
-                    if "nfsu2" in low:
+                    if (
+                        "nfsu2" in low
+                        or "nfsmwo" in low
+                        or "plakmp" in low
+                    ):
                         game = t
                         break
                     if boot is None and (
@@ -421,6 +425,10 @@ _INJECT_JS = r"""
         background: #000 !important; margin: 0 !important; overflow: hidden !important;
         cursor: none !important; overscroll-behavior: none !important;
         scrollbar-width: none !important; -ms-overflow-style: none !important;
+        overflow: hidden !important;
+      }
+      html.nfsu2-gameonly *, html.nfsu2-gameonly *::before, html.nfsu2-gameonly *::after {
+        cursor: none !important; scrollbar-width: none !important;
       }
       html.nfsu2-gameonly::-webkit-scrollbar, html.nfsu2-gameonly body::-webkit-scrollbar,
       html.nfsu2-gameonly *::-webkit-scrollbar {
@@ -2116,13 +2124,16 @@ def dismiss_chrome_noise(session: CDPSession) -> None:
                   cs.id = 'nfsu2-cursor-hide';
                   (document.documentElement||document.head).appendChild(cs);
                 }
+                cs.setAttribute('data-ver', '1.8.0');
                 cs.textContent = 'html,body{overflow:hidden!important;scrollbar-width:none!important;'
                   + '-ms-overflow-style:none!important;cursor:none!important;}'
                   + 'html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{'
                   + 'display:none!important;width:0!important;height:0!important;}'
-                  + 'html,body,*,*::before,*::after{cursor:none!important;}';
+                  + 'html,body,*,*::before,*::after{cursor:none!important;}'
+                  + '*{scrollbar-width:none!important;-ms-overflow-style:none!important;}';
                 try { document.documentElement.style.cursor = 'none'; } catch (e0) {}
-                try { if (document.body) document.body.style.cursor = 'none'; } catch (e1) {}
+                try { document.documentElement.style.overflow = 'hidden'; } catch (e0b) {}
+                try { if (document.body) { document.body.style.cursor = 'none'; document.body.style.overflow = 'hidden'; } } catch (e1) {}
               } catch (eC) {}
               try {
                 document.querySelectorAll(
@@ -2214,8 +2225,9 @@ def _early_hide_js() -> str:
       + '#override-card,.site-footer,header.site,footer.site,#problems,#status,#status-sub,'
       + '.panel.page-nav';
     // Specific freeroam UI only — do NOT whitelist generic .overlay/.modal (lobby marketing uses those)
-    var GAME_MENU_KEEP = '#settings,#sec-settings,#sec-home,#sec-online,#sec-graphics,#sec-game,'
-      + '#sec-mods,#sec-controls,#pause,#menu,#map,#location,#confirm,dialog,[role="dialog"]';
+    // Whitelist all live #sec-* tabs + known freeroam overlays (site menu stays current).
+    var GAME_MENU_KEEP = '#settings,#sec-settings,[id^="sec-"],#pause,#menu,#map,#location,'
+      + '#confirm,dialog,[role="dialog"]';
     // Opaque splash on <html> covers lobby. Do NOT hide <body> — that zeros canvas.
     var COVER_CSS = 'html,body{background:#000!important;margin:0!important;padding:0!important;'
       + 'overflow:hidden!important;height:100%!important;width:100%!important;'
@@ -2268,11 +2280,10 @@ def _early_hide_js() -> str:
       + 'html.nfsu2-ingame #reload-row,html.nfsu2-ingame #newer-card,html.nfsu2-ingame #lastgame-card,'
       + 'html.nfsu2-ingame #override-card{'
       + 'display:none!important;visibility:hidden!important;opacity:0!important;pointer-events:none!important;}'
-      // Whitelist in-game menus ABOVE canvas (pause / quit / location / settings)
-      + 'html.nfsu2-ingame #settings,html.nfsu2-ingame #sec-settings,html.nfsu2-ingame #sec-home,'
-      + 'html.nfsu2-ingame #sec-online,html.nfsu2-ingame #sec-graphics,html.nfsu2-ingame #sec-game,'
-      + 'html.nfsu2-ingame #sec-mods,html.nfsu2-ingame #sec-controls,html.nfsu2-ingame #pause,'
-      + 'html.nfsu2-ingame #menu,html.nfsu2-ingame #map,html.nfsu2-ingame #location,html.nfsu2-ingame #confirm,'
+      // Whitelist in-game menus ABOVE canvas (all live #sec-* + pause / quit / location)
+      + 'html.nfsu2-ingame #settings,html.nfsu2-ingame #sec-settings,html.nfsu2-ingame [id^="sec-"],'
+      + 'html.nfsu2-ingame #pause,html.nfsu2-ingame #menu,html.nfsu2-ingame #map,'
+      + 'html.nfsu2-ingame #location,html.nfsu2-ingame #confirm,'
       + 'html.nfsu2-ingame dialog,html.nfsu2-ingame [role="dialog"]{'
       + 'display:revert!important;visibility:visible!important;opacity:1!important;'
       + 'pointer-events:auto!important;z-index:100!important;cursor:none!important;}'
@@ -2309,7 +2320,7 @@ def _early_hide_js() -> str:
       + '@keyframes nfsu2pulse{0%,100%{opacity:.35}50%{opacity:1}}'
       + '#nfsu2-exit-modal{z-index:2147483647!important;cursor:none!important;}'
 
-    var COVER_CSS_VER = '1.7.50-overlay';
+    var COVER_CSS_VER = '1.8.0-overlay';
     var ensureCoverCss = function () {
       try {
         var st = document.getElementById('nfsu2-early-hide');
@@ -3224,6 +3235,131 @@ def _navigate_under_blackout(
     return session
 
 
+def _force_cursor_scrollbar_hide_js() -> str:
+    """Sticky CSS + inline styles — hide cursor and all scrollbars for any port."""
+    return """(() => {
+      try {
+        var cs = document.getElementById('nfsu2-cursor-hide');
+        if (!cs) {
+          cs = document.createElement('style');
+          cs.id = 'nfsu2-cursor-hide';
+          (document.documentElement || document.head || document.body).appendChild(cs);
+        }
+        cs.setAttribute('data-ver', '1.8.0');
+        cs.textContent = [
+          'html,body{overflow:hidden!important;scrollbar-width:none!important;',
+          '-ms-overflow-style:none!important;cursor:none!important;}',
+          'html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{',
+          'display:none!important;width:0!important;height:0!important;}',
+          'html,body,*,*::before,*::after{cursor:none!important;}',
+          '*{scrollbar-width:none!important;-ms-overflow-style:none!important;}'
+        ].join('');
+        try { document.documentElement.style.cursor = 'none'; } catch (e0) {}
+        try { document.documentElement.style.overflow = 'hidden'; } catch (e1) {}
+        try {
+          if (document.body) {
+            document.body.style.cursor = 'none';
+            document.body.style.overflow = 'hidden';
+          }
+        } catch (e2) {}
+        return 'cursor-hide-ok';
+      } catch (e) { return 'cursor-hide-fail'; }
+    })()"""
+
+
+def navigate_kiosk_session(
+    port: int,
+    navigate_url: str = "",
+    timeout: float = 70.0,
+) -> str:
+    """
+    Generic-port path: boot blank → CDP navigate → force hide cursor/scrollbars.
+    No settings.ini inject, no lobby hide, no auto-Play (nfsmwo and future ports).
+    """
+    session = CDPSession(port=port)
+    try:
+        close_stray_browser_targets(port)
+        target = (navigate_url or "").strip()
+        if (
+            not target
+            or target.startswith("about:")
+            or target.startswith("file:")
+            or "nfsu2-boot" in target
+        ):
+            try:
+                from . import ports
+
+                target = ports.launch_url()
+            except Exception:
+                target = "https://web.nfsmwo.com/"
+
+        # Wait until Chrome CDP is up (boot blank HTML already painted).
+        deadline_connect = time.time() + min(25.0, timeout)
+        last_err = ""
+        while time.time() < deadline_connect:
+            try:
+                session.connect(timeout=4.0)
+                last_err = ""
+                break
+            except Exception as exc:
+                last_err = str(exc)
+                time.sleep(0.25)
+        if last_err and not getattr(session, "ws", None):
+            return f"navigate-fail:cdp-connect:{last_err}"
+        try:
+            session.call("Page.enable", timeout=3.0)
+            session.call("Runtime.enable", timeout=3.0)
+        except Exception:
+            pass
+        dismiss_chrome_noise(session)
+        try:
+            session.evaluate(_force_cursor_scrollbar_hide_js(), await_promise=False, timeout=3.0)
+        except Exception:
+            pass
+        try:
+            session.call("Page.navigate", {"url": target}, timeout=10.0)
+        except Exception as nav_exc:
+            xbmc.log(f"[nfsu2] kiosk navigate: {nav_exc}", xbmc.LOGWARNING)
+            try:
+                session.evaluate(
+                    f"location.href = {json.dumps(target)}",
+                    await_promise=False,
+                    timeout=5.0,
+                )
+            except Exception:
+                return f"navigate-fail:{nav_exc}"
+        deadline = time.time() + max(8.0, min(timeout, 40.0))
+        while time.time() < deadline:
+            try:
+                dismiss_chrome_noise(session)
+                session.evaluate(
+                    _force_cursor_scrollbar_hide_js(), await_promise=False, timeout=2.0
+                )
+                loc = session.evaluate(
+                    "(location.href||'') + '|' + document.readyState",
+                    await_promise=False,
+                    timeout=2.0,
+                )
+                if isinstance(loc, str) and "complete" in loc and "nfsu2-boot" not in loc:
+                    break
+            except Exception:
+                pass
+            time.sleep(0.35)
+        try:
+            session.evaluate(_force_cursor_scrollbar_hide_js(), await_promise=False, timeout=2.0)
+        except Exception:
+            pass
+        return f"kiosk-ready|navigated|{target}"
+    except Exception as exc:
+        xbmc.log(f"[nfsu2] navigate_kiosk_session: {exc}", xbmc.LOGERROR)
+        return f"kiosk-fail:{exc}"
+    finally:
+        try:
+            session.close()
+        except Exception:
+            pass
+
+
 def inject_settings_and_play(
     port: int,
     ini_text: str,
@@ -3248,8 +3384,21 @@ def inject_settings_and_play(
             or target.startswith("file:")
             or "nfsu2-boot" in target
         ):
-            target = "https://nfsu2.xyz/#play"
-        if "#" not in target:
+            try:
+                from . import ports
+
+                target = ports.launch_url()
+            except Exception:
+                target = "https://nfsu2.xyz/#play"
+        # Only force #play for SPA-style ug2 hosts — never rewrite generic ports.
+        try:
+            from . import ports
+
+            _port = ports.get_port()
+            force_hash = bool(_port.hash_sections)
+        except Exception:
+            force_hash = "nfsu2.xyz" in target.lower()
+        if force_hash and "#" not in target:
             target = target.rstrip("/") + "/#play"
 
         fixed = ini_text or ""

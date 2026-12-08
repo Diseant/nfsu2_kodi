@@ -462,3 +462,59 @@ msgstr "Profil jakości, ANGLE, soft resolution, CFT."
 msgctxt "#30268"
 msgid "Fan client · full settings catalog."
 msgstr "Klient fanowski · pełny katalog ustawień."
+
+msgctxt "#30273"
+msgid "NOT SET — set before Play"
+msgstr "BRAK — ustaw przed grą"
+
+msgctxt "#30274"
+msgid "OK ({0} words, …{1})"
+msgstr "OK ({0} słów, …{1})"
+
+msgctxt "#30275"
+msgid "total"
+msgstr "łącznie"
+
+msgctxt "#30276"
+msgid "Start freeroam"
+msgstr "Start freeroam"
+
+msgctxt "#30277"
+msgid "Open on site"
+msgstr "Otwórz na stronie"
+
+msgctxt "#30278"
+msgid "Menu refreshed from site"
+msgstr "Menu odświeżone ze strony"
+
+msgctxt "#30279"
+msgid "[B][I]Online now[/I][/B]"
+msgstr "[B][I]Online teraz[/I][/B]"
+
+msgctxt "#30280"
+msgid "Game port"
+msgstr "Port gry"
+
+msgctxt "#30281"
+msgid "Online options from the live site menu."
+msgstr "Opcje Online z bieżącego menu strony."
+
+msgctxt "#30282"
+msgid "Friends — managed on the live site."
+msgstr "Znajomi — zarządzane na żywej stronie."
+
+msgctxt "#30283"
+msgid "Crews — managed on the live site."
+msgstr "Ekipy — zarządzane na żywej stronie."
+
+msgctxt "#30284"
+msgid "Music / playlist options from the site."
+msgstr "Muzyka / playlisty ze strony."
+
+msgctxt "#30285"
+msgid "Follow Kodi language for the game"
+msgstr "Język gry zgodny z językiem Kodi"
+
+msgctxt "#30286"
+msgid "[I]← → tabs · ↑↓ list · OK = cycle / edit · Play = freeroam[/I]"
+msgstr "[I]← → zakładki · ↑↓ lista · OK = cykl / edycja · Graj = freeroam[/I]"

@@ -157,25 +157,36 @@ def launch_site_inplace(
                     pass
 
     def _inject() -> None:
-        if not inject_profile:
-            inject_state["done"] = True
-            return
         try:
             soft = runtime.is_chromebook() or runtime.needs_software_gpu()
             time.sleep(0.8 if soft else 1.5)
-            ini = get_profile().to_ini()
-            # Chromebook: shorter CDP budget — hang must not freeze Kodi forever
-            result = cdp.inject_settings_and_play(
-                port,
-                ini,
-                timeout=55.0 if soft else 100.0,
-                auto_play=auto_play,
-                cloud_seed=cloud_seed,
-                navigate_url=url,
-            )
+            if inject_profile:
+                ini = get_profile().to_ini()
+                # Chromebook: shorter CDP budget — hang must not freeze Kodi forever
+                result = cdp.inject_settings_and_play(
+                    port,
+                    ini,
+                    timeout=55.0 if soft else 100.0,
+                    auto_play=auto_play,
+                    cloud_seed=cloud_seed,
+                    navigate_url=url,
+                )
+            else:
+                # Other ports (e.g. nfsmwo): navigate + force hide cursor/scrollbars only.
+                result = cdp.navigate_kiosk_session(
+                    port,
+                    navigate_url=url,
+                    timeout=40.0 if soft else 70.0,
+                )
             xbmc.log(f"[nfsu2-engine] CDP result: {str(result)[:500]}", xbmc.LOGINFO)
             text = str(result or "")
             inject_state["result"] = text
+            if not inject_profile:
+                # Generic port: treat successful navigate as playing for watchdog.
+                if "navigated" in text or "kiosk-ready" in text or "ok" in text.lower():
+                    inject_state["playing"] = True
+                inject_state["done"] = True
+                return
             failed = bool(
                 re.search(
                     r"gpu-adapter-fail|fail-no-game-canvas|Graphics/WebGPU Not ready",

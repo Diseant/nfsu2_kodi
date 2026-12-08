@@ -89,8 +89,28 @@ def build_sitemap(client: Optional[site_mod.SiteClient] = None, *, force_players
     sm = SiteMap()
     sc = client or site_mod.SiteClient()
     try:
+        from . import ports
+
+        port = ports.get_port()
+    except Exception:
+        port = None
+    try:
+        if port is not None and not getattr(port, "dynamic_menu", True):
+            # Generic ports (e.g. nfsmwo): no SPA nav — still mark ok for launch UI.
+            sm.nav = [
+                ("play", site_mod.localize_nav_label("play", "Play")),
+                ("runtime", site_mod.localize_nav_label("runtime", "Runtime")),
+                ("about", site_mod.localize_nav_label("about", "About")),
+            ]
+            for sid, title in sm.nav:
+                sm.sections[sid] = SectionInfo(id=sid, title=title)
+            sm.fetched_ok = True
+            sm.page_title = getattr(port, "display_name", sm.page_title)
+            return sm
+
         html = sc.fetch_html()
-        sm.nav = site_mod.parse_nav(html)
+        raw_nav = site_mod.parse_nav(html)
+        sm.nav = [(sid, site_mod.localize_nav_label(sid, lab)) for sid, lab in raw_nav]
         parser = _SectionParser()
         parser.feed(html)
         sm.sections = parser.sections
@@ -98,7 +118,8 @@ def build_sitemap(client: Optional[site_mod.SiteClient] = None, *, force_players
         for sid, title in sm.nav:
             if sid not in sm.sections:
                 sm.sections[sid] = SectionInfo(id=sid, title=title)
-            elif not sm.sections[sid].title:
+            else:
+                # Prefer localized title for Kodi UI
                 sm.sections[sid].title = title
         sm.players = sc.fetch_players(force=force_players)
         sm.changelog = sc.fetch_changelog()
@@ -107,7 +128,9 @@ def build_sitemap(client: Optional[site_mod.SiteClient] = None, *, force_players
         sm.fetched_ok = True
     except Exception as exc:
         sm.error = str(exc)
-        sm.nav = list(site_mod.FALLBACK_NAV)
+        sm.nav = [
+            (sid, site_mod.localize_nav_label(sid, lab)) for sid, lab in site_mod.FALLBACK_NAV
+        ]
         for sid, title in sm.nav:
             sm.sections[sid] = SectionInfo(id=sid, title=title)
     return sm

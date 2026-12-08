@@ -462,3 +462,59 @@ msgstr "Quality profile, ANGLE, soft resolution, CFT."
 msgctxt "#30268"
 msgid "Fan client · full settings catalog."
 msgstr "Fan client · full settings catalog."
+
+msgctxt "#30273"
+msgid "NOT SET — set before Play"
+msgstr "NOT SET — set before Play"
+
+msgctxt "#30274"
+msgid "OK ({0} words, …{1})"
+msgstr "OK ({0} words, …{1})"
+
+msgctxt "#30275"
+msgid "total"
+msgstr "total"
+
+msgctxt "#30276"
+msgid "Start freeroam"
+msgstr "Start freeroam"
+
+msgctxt "#30277"
+msgid "Open on site"
+msgstr "Open on site"
+
+msgctxt "#30278"
+msgid "Menu refreshed from site"
+msgstr "Menu refreshed from site"
+
+msgctxt "#30279"
+msgid "[B][I]Online now[/I][/B]"
+msgstr "[B][I]Online now[/I][/B]"
+
+msgctxt "#30280"
+msgid "Game port"
+msgstr "Game port"
+
+msgctxt "#30281"
+msgid "Online options from the live site menu."
+msgstr "Online options from the live site menu."
+
+msgctxt "#30282"
+msgid "Friends — managed on the live site."
+msgstr "Friends — managed on the live site."
+
+msgctxt "#30283"
+msgid "Crews — managed on the live site."
+msgstr "Crews — managed on the live site."
+
+msgctxt "#30284"
+msgid "Music / playlist options from the site."
+msgstr "Music / playlist options from the site."
+
+msgctxt "#30285"
+msgid "Follow Kodi language for the game"
+msgstr "Follow Kodi language for the game"
+
+msgctxt "#30286"
+msgid "[I]← → tabs · ↑↓ list · OK = cycle / edit · Play = freeroam[/I]"
+msgstr "[I]← → tabs · ↑↓ list · OK = cycle / edit · Play = freeroam[/I]"

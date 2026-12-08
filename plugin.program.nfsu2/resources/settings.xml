@@ -3,8 +3,22 @@
   <section id="plugin.program.nfsu2">
     <category id="general" label="30000" help="">
       <group id="1" label="30000">
-        <setting id="site_url" type="string" label="30001" help="">
+        <setting id="game_port" type="string" label="30280" help="">
           <level>0</level>
+          <default>nfsu2</default>
+          <constraints>
+            <allowempty>false</allowempty>
+            <options>
+              <option label="Underground 2 Revived (nfsu2.xyz)">nfsu2</option>
+              <option label="NFS Most Wanted Online (nfsmwo.com)">nfsmwo</option>
+            </options>
+          </constraints>
+          <control type="list" format="string">
+            <heading>30280</heading>
+          </control>
+        </setting>
+        <setting id="site_url" type="string" label="30001" help="">
+          <level>1</level>
           <default>https://nfsu2.xyz</default>
           <constraints>
             <allowempty>false</allowempty>
@@ -12,6 +26,11 @@
           <control type="edit" format="string">
             <heading>30001</heading>
           </control>
+        </setting>
+        <setting id="language_follow_kodi" type="boolean" label="30285" help="">
+          <level>0</level>
+          <default>true</default>
+          <control type="toggle"/>
         </setting>
         <setting id="browser_path" type="path" label="30002" help="">
           <level>0</level>

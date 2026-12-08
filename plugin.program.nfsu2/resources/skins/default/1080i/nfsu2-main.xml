@@ -45,7 +45,7 @@
       <align>right</align><aligny>center</aligny>
       <font>font13</font>
       <textcolor>FFFFFFFF</textcolor>
-      <label>[B][I]Online teraz[/I][/B]</label>
+      <label>$ADDON[plugin.program.nfsu2 30279]</label>
     </control>
     <control type="label" id="122">
       <left>1200</left><top>64</top><width>208</width><height>28</height>
@@ -157,17 +157,17 @@
       <onup>200</onup>
       <ondown>400</ondown>
       <scrolltime>140</scrolltime>
-      <!-- Taller rows + font12 + extra padding — avoids clipping in capsules -->
+      <!-- Extra right margin (~96px) so Label2 captions are not clipped by capsule edge -->
       <itemlayout height="72" width="1160">
         <control type="label">
-          <left>36</left><top>8</top><width>600</width><height>56</height>
+          <left>36</left><top>8</top><width>560</width><height>56</height>
           <align>left</align><aligny>center</aligny>
           <font>font12</font>
           <textcolor>FFFFFFFF</textcolor>
           <info>ListItem.Label</info>
         </control>
         <control type="label">
-          <left>650</left><top>8</top><width>470</width><height>56</height>
+          <left>620</left><top>8</top><width>420</width><height>56</height>
           <align>right</align><aligny>center</aligny>
           <font>font12</font>
           <textcolor>FFE0E0E0</textcolor>
@@ -176,18 +176,18 @@
       </itemlayout>
       <focusedlayout height="72" width="1160">
         <control type="image">
-          <left>8</left><top>4</top><width>1144</width><height>64</height>
+          <left>8</left><top>4</top><width>1128</width><height>64</height>
           <texture colordiffuse="FFC8FF00" border="26">capsule.png</texture>
         </control>
         <control type="label">
-          <left>36</left><top>8</top><width>600</width><height>56</height>
+          <left>36</left><top>8</top><width>560</width><height>56</height>
           <align>left</align><aligny>center</aligny>
           <font>font12</font>
           <textcolor>FF101010</textcolor>
           <info>ListItem.Label</info>
         </control>
         <control type="label">
-          <left>650</left><top>8</top><width>470</width><height>56</height>
+          <left>620</left><top>8</top><width>420</width><height>56</height>
           <align>right</align><aligny>center</aligny>
           <font>font12</font>
           <textcolor>FF101010</textcolor>
@@ -199,10 +199,10 @@
     <!-- Bottom-right pills — fixed -->
     <control type="button" id="400">
       <left>1460</left><top>760</top><width>380</width><height>72</height>
-      <label>[B][I]Graj[/I][/B]</label>
+      <label>$ADDON[plugin.program.nfsu2 30240]</label>
       <font>font12</font>
       <align>center</align><aligny>center</aligny>
-      <textoffsetx>22</textoffsetx><textoffsety>4</textoffsety>
+      <textoffsetx>28</textoffsetx><textoffsety>4</textoffsety>
       <textcolor>FFFFFFFF</textcolor>
       <focusedcolor>FF101010</focusedcolor>
       <texturefocus colordiffuse="FFC8FF00" border="36">pill.png</texturefocus>
@@ -213,10 +213,10 @@
     </control>
     <control type="button" id="401">
       <left>1460</left><top>848</top><width>380</width><height>72</height>
-      <label>[B][I]Cloud[/I][/B]</label>
+      <label>$ADDON[plugin.program.nfsu2 30241]</label>
       <font>font12</font>
       <align>center</align><aligny>center</aligny>
-      <textoffsetx>22</textoffsetx><textoffsety>4</textoffsety>
+      <textoffsetx>28</textoffsetx><textoffsety>4</textoffsety>
       <textcolor>FFFFFFFF</textcolor>
       <focusedcolor>FFFFFFFF</focusedcolor>
       <texturefocus colordiffuse="FF404038" border="36">pill.png</texturefocus>
@@ -227,10 +227,10 @@
     </control>
     <control type="button" id="402">
       <left>1460</left><top>936</top><width>180</width><height>56</height>
-      <label>[I]Odśwież[/I]</label>
+      <label>$ADDON[plugin.program.nfsu2 30136]</label>
       <font>font12</font>
       <align>center</align><aligny>center</aligny>
-      <textoffsetx>10</textoffsetx>
+      <textoffsetx>14</textoffsetx>
       <textcolor>FFFFFFFF</textcolor>
       <focusedcolor>FFFFFFFF</focusedcolor>
       <texturefocus colordiffuse="FF404038" border="28">pill.png</texturefocus>
@@ -241,10 +241,10 @@
     </control>
     <control type="button" id="403">
       <left>1660</left><top>936</top><width>180</width><height>56</height>
-      <label>[I]Runtime[/I]</label>
+      <label>$ADDON[plugin.program.nfsu2 30247]</label>
       <font>font12</font>
       <align>center</align><aligny>center</aligny>
-      <textoffsetx>10</textoffsetx>
+      <textoffsetx>14</textoffsetx>
       <textcolor>FFFFFFFF</textcolor>
       <focusedcolor>FFFFFFFF</focusedcolor>
       <texturefocus colordiffuse="FF404038" border="28">pill.png</texturefocus>
@@ -259,7 +259,7 @@
       <align>left</align><aligny>center</aligny>
       <font>font12</font>
       <textcolor>FF6A6A6A</textcolor>
-      <label>[I]← → zakładki · ↑↓ lista · OK = cykl / edycja · Graj = freeroam[/I]</label>
+      <label>$ADDON[plugin.program.nfsu2 30286]</label>
     </control>
   </controls>
 </window>
