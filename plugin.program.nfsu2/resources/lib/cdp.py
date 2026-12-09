@@ -19,7 +19,7 @@ import xbmc
 
 
 def _http_json(url: str, timeout: float = 5.0) -> Any:
-    req = Request(url, headers={"User-Agent": "plugin.program.nfsu2/1.8.0"})
+    req = Request(url, headers={"User-Agent": "plugin.program.nfsu2/1.8.1"})
     with urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
@@ -387,7 +387,11 @@ _INJECT_JS = r"""
       if (Orig && !window.__nfsu2ACHooked) {
         window.__nfsu2ACHooked = true;
         const wrap = function (...args) {
-          const ctx = new Orig(...args);
+          // Force interactive (~low) latency. Default / "playback" is hundreds of ms
+          // on top of the Pulse watermark.
+          let base = {};
+          if (args[0] && typeof args[0] === 'object') base = args[0];
+          const ctx = new Orig(Object.assign({}, base, { latencyHint: 'interactive' }));
           contexts.push(ctx);
           window.__nfsu2GameACs = contexts;
           return ctx;
@@ -423,19 +427,19 @@ _INJECT_JS = r"""
     st.textContent = `
       html.nfsu2-gameonly, html.nfsu2-gameonly body {
         background: #000 !important; margin: 0 !important; overflow: hidden !important;
-        cursor: none !important; overscroll-behavior: none !important;
+        cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none !important; overscroll-behavior: none !important;
         scrollbar-width: none !important; -ms-overflow-style: none !important;
         overflow: hidden !important;
       }
       html.nfsu2-gameonly *, html.nfsu2-gameonly *::before, html.nfsu2-gameonly *::after {
-        cursor: none !important; scrollbar-width: none !important;
+        cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none !important; scrollbar-width: none !important;
       }
       html.nfsu2-gameonly::-webkit-scrollbar, html.nfsu2-gameonly body::-webkit-scrollbar,
       html.nfsu2-gameonly *::-webkit-scrollbar {
         display: none !important; width: 0 !important; height: 0 !important;
       }
       html.nfsu2-gameonly, html.nfsu2-gameonly *,
-      html.nfsu2-gameonly *::before, html.nfsu2-gameonly *::after { cursor: none !important; }
+      html.nfsu2-gameonly *::before, html.nfsu2-gameonly *::after { cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none !important; }
       html.nfsu2-gameonly canvas,
       html.nfsu2-gameonly #game,
       html.nfsu2-gameonly .game,
@@ -506,7 +510,7 @@ _INJECT_JS = r"""
       html.nfsu2-ingame [role="dialog"] {
         display: revert !important; visibility: visible !important; opacity: 1 !important;
         pointer-events: auto !important; z-index: 100 !important;
-        cursor: none !important;
+        cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none !important;
       }
       html.nfsu2-ingame #settings *,
       html.nfsu2-ingame dialog *,
@@ -517,7 +521,7 @@ _INJECT_JS = r"""
       html.nfsu2-ingame #location *,
       html.nfsu2-ingame #menu * {
         visibility: visible !important; opacity: 1 !important;
-        pointer-events: auto !important; cursor: none !important;
+        pointer-events: auto !important; cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none !important;
       }
       html.nfsu2-gameonly:not(.nfsu2-ingame) #play-roam,
       html.nfsu2-gameonly:not(.nfsu2-ingame) button.play {
@@ -530,12 +534,12 @@ _INJECT_JS = r"""
         position: fixed !important; inset: 0 !important; background: #000 !important;
         z-index: 2147483645 !important; pointer-events: none !important;
         opacity: 1 !important; display: block !important; visibility: visible !important;
-        overflow: hidden !important; cursor: none !important;
+        overflow: hidden !important; cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none !important;
       }
       html:not(.nfsu2-ingame) #nfsu2-splash {
         position: fixed !important; inset: 0 !important; z-index: 2147483646 !important;
         visibility: visible !important; opacity: 1 !important; pointer-events: all !important;
-        background: #000 !important; overflow: hidden !important; cursor: none !important;
+        background: #000 !important; overflow: hidden !important; cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none !important;
       }
       #nfsu2-splash.nfsu2-fade { opacity: 0 !important; visibility: hidden !important; }
       /* Never cover freeroam / site menus with leftover splash or blackout */
@@ -581,12 +585,12 @@ _INJECT_JS = r"""
       window.addEventListener('keydown', (ev) => {
         const k = ev.key || '';
         if (k === 'Home') {
-          window.__nfsu2ExitRequested = true;
-          try { document.title = 'nfsu2-exit'; } catch (e) {}
+          // nfsu2.xyz binds Home (and both sticks) to #menu. Leave the event alone
+          // so that menu stays until the player closes it. Stop / hold-Back still exit.
           return;
         }
         // During freeroam: Escape belongs to site pause/location menus — do not steal it.
-        // Home / plugin exit modal still available for leaving to Kodi.
+        // Stop / hold-Back still leave to Kodi.
         if (k === 'Escape' || k === 'BrowserBack') {
           if (window.__nfsu2RealGame) return;
           ev.preventDefault();
@@ -672,11 +676,17 @@ _INJECT_JS = r"""
             hideSiteChrome(false);
             try { if (window.__nfsu2Hud) window.__nfsu2Hud('Loading', 'load'); } catch (e) {}
           }
-          dismissBlockers();
+          // After freeroam, dismissBlockers used to close #menu (its text matches
+          // "graphics" / "cloud" / "close") about a second after Home opened it.
+          const homeMenuOpen = !!(
+            window.__nfsu2MenuOpenLatched
+            || document.querySelector('#menu[open], dialog.menu[open]')
+          );
+          if (!window.__nfsu2RealGame && !homeMenuOpen) dismissBlockers();
           hookQuit();
           forceUnmuteAudio();
-          if (window.__nfsu2SawCanvas && !findGameCanvas()) window.__nfsu2RequestExit();
-          if (window.__nfsu2SawCanvas && location.hash && !/#play|#game|roam/i.test(location.hash)) {
+          if (!homeMenuOpen && window.__nfsu2SawCanvas && !findGameCanvas()) window.__nfsu2RequestExit();
+          if (!homeMenuOpen && window.__nfsu2SawCanvas && location.hash && !/#play|#game|roam/i.test(location.hash)) {
             window.__nfsu2RequestExit();
           }
         }, 2200);
@@ -760,6 +770,11 @@ _INJECT_JS = r"""
 
   const dismissBlockers = () => {
     try {
+      // In-game Home menu (#menu) and any open site dialog must stay until the
+      // player dismisses them. The old matcher treated "graphics"/"cloud"/"close"
+      // inside that menu as a lobby blocker and closed it ~1s later.
+      if (window.__nfsu2RealGame || window.__nfsu2MenuOpenLatched) return;
+      if (document.querySelector('#menu[open], dialog.menu[open]')) return;
       const holdVault = !!window.__nfsu2HoldVault && !window.__nfsu2VaultUnlocked;
       // Prefer accepting Load cloud saves over dismissing it
       if (holdVault || document.querySelector('#confirm[open]')) {
@@ -768,11 +783,12 @@ _INJECT_JS = r"""
       document.querySelectorAll('dialog[open], dialog').forEach((d) => {
         const t = ((d.innerText || '') + ' ' + (d.id || '')).toLowerCase();
         if (!d.open && d.id !== 'confirm' && d.id !== 'menu') return;
-        // Never kill vault UI or the Load-cloud confirm while unlocking
-        if (d.id === 'confirm') return;
+        // Never kill the controller Home menu, settings, or the Load-cloud confirm
+        if (d.id === 'confirm' || d.id === 'menu' || d.id === 'settings') return;
+        if (d.closest && d.closest('#menu, #settings, .menu')) return;
         if (holdVault && /passphrase|cloud|vault|seed|keep your/.test(t)) return;
         if (holdVault && (d.id === 'vault' || d.id === 'keep' || (d.querySelector && d.querySelector('#vault-input')))) return;
-        if (/passphrase|cloud|vault|seed|keep your|graphics|not ready|problem|sign.?in|google|waiting/.test(t)) {
+        if (/passphrase|cloud|vault|seed|keep your|not ready|problem|sign.?in|google|waiting/.test(t)) {
           try { d.close(); } catch (e) {}
           try { d.removeAttribute('open'); } catch (e) {}
         }
@@ -780,6 +796,7 @@ _INJECT_JS = r"""
       // NEVER click reload/retry — that navigates and kills the CDP session mid-inject.
       Array.from(document.querySelectorAll('button, a, [role="button"], [onclick]')).forEach((el) => {
         const t = (el.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        if (el.closest && el.closest('#menu, #settings, .menu, #nfsu2-exit-modal, #nfsu2-vol-osd')) return;
         if (/reload|try again|retry|od[sś]wie[zż]|pon[oó]w/.test(t)) return;
         // Don't skip cloud / dismiss vault while unlocking
         if (holdVault && /cloud|vault|passphrase|seed|offline|skip/.test(t)) return;
@@ -2124,16 +2141,16 @@ def dismiss_chrome_noise(session: CDPSession) -> None:
                   cs.id = 'nfsu2-cursor-hide';
                   (document.documentElement||document.head).appendChild(cs);
                 }
-                cs.setAttribute('data-ver', '1.8.0');
+                cs.setAttribute('data-ver', '1.8.1');
                 cs.textContent = 'html,body{overflow:hidden!important;scrollbar-width:none!important;'
-                  + '-ms-overflow-style:none!important;cursor:none!important;}'
+                  + '-ms-overflow-style:none!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;}'
                   + 'html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{'
                   + 'display:none!important;width:0!important;height:0!important;}'
-                  + 'html,body,*,*::before,*::after{cursor:none!important;}'
+                  + 'html,body,*,*::before,*::after{cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;}'
                   + '*{scrollbar-width:none!important;-ms-overflow-style:none!important;}';
-                try { document.documentElement.style.cursor = 'none'; } catch (e0) {}
+                try { document.documentElement.style.cursor = 'url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none'; } catch (e0) {}
                 try { document.documentElement.style.overflow = 'hidden'; } catch (e0b) {}
-                try { if (document.body) { document.body.style.cursor = 'none'; document.body.style.overflow = 'hidden'; } } catch (e1) {}
+                try { if (document.body) { document.body.style.cursor = 'url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none'; document.body.style.overflow = 'hidden'; } } catch (e1) {}
               } catch (eC) {}
               try {
                 document.querySelectorAll(
@@ -2232,16 +2249,16 @@ def _early_hide_js() -> str:
     var COVER_CSS = 'html,body{background:#000!important;margin:0!important;padding:0!important;'
       + 'overflow:hidden!important;height:100%!important;width:100%!important;'
       + 'overscroll-behavior:none!important;scrollbar-width:none!important;-ms-overflow-style:none!important;'
-      + 'cursor:none!important;}'
+      + 'cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;}'
       + 'html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{'
       + 'display:none!important;width:0!important;height:0!important;}'
-      + 'html,body,*,*::before,*::after{cursor:none!important;}'
+      + 'html,body,*,*::before,*::after{cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;}'
       + 'html.nfsu2-cover,html.nfsu2-gameonly{background:#000!important;overflow:hidden!important;'
       + 'scrollbar-width:none!important;}'
       + 'html.nfsu2-cover,html.nfsu2-cover *,html.nfsu2-cover *::before,html.nfsu2-cover *::after,'
       + 'html.nfsu2-ingame,html.nfsu2-ingame *,html.nfsu2-ingame *::before,html.nfsu2-ingame *::after,'
       + 'html.nfsu2-gameonly,html.nfsu2-gameonly *,html.nfsu2-gameonly *::before,html.nfsu2-gameonly *::after{'
-      + 'cursor:none!important;}'
+      + 'cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;}'
       // While splash covers: hide lobby (not after .nfsu2-ingame)
       + 'html.nfsu2-cover:not(.nfsu2-ingame) #app,'
       + 'html.nfsu2-cover:not(.nfsu2-ingame) #page-nav,html.nfsu2-cover:not(.nfsu2-ingame) #cards,'
@@ -2267,7 +2284,7 @@ def _early_hide_js() -> str:
       + 'html.nfsu2-ingame canvas,html.nfsu2-ingame #game,html.nfsu2-ingame .game,html.nfsu2-ingame [data-game]{'
       + 'opacity:1!important;visibility:visible!important;position:fixed!important;inset:0!important;'
       + 'width:100vw!important;height:100vh!important;z-index:0!important;display:block!important;'
-      + 'background:#000!important;cursor:none!important;}'
+      + 'background:#000!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;}'
       + 'html.nfsu2-ingame.nfsu2-menu-open canvas,html.nfsu2-ingame.nfsu2-menu-open #game,'
       + 'html.nfsu2-ingame.nfsu2-menu-open .game,html.nfsu2-ingame.nfsu2-menu-open [data-game]{'
       + 'pointer-events:none!important;}'
@@ -2286,20 +2303,20 @@ def _early_hide_js() -> str:
       + 'html.nfsu2-ingame #location,html.nfsu2-ingame #confirm,'
       + 'html.nfsu2-ingame dialog,html.nfsu2-ingame [role="dialog"]{'
       + 'display:revert!important;visibility:visible!important;opacity:1!important;'
-      + 'pointer-events:auto!important;z-index:100!important;cursor:none!important;}'
+      + 'pointer-events:auto!important;z-index:100!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;}'
       + 'html.nfsu2-ingame #settings *,html.nfsu2-ingame dialog *,html.nfsu2-ingame [role="dialog"] *,'
       + 'html.nfsu2-ingame #confirm *,html.nfsu2-ingame #pause *,html.nfsu2-ingame #map *,'
       + 'html.nfsu2-ingame #location *,html.nfsu2-ingame #menu *{'
-      + 'visibility:visible!important;opacity:1!important;pointer-events:auto!important;cursor:none!important;}'
+      + 'visibility:visible!important;opacity:1!important;pointer-events:auto!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;}'
       + '#nfsu2-exit-modal,#nfsu2-hud{visibility:visible!important;opacity:1!important;pointer-events:auto!important;'
-      + 'z-index:2147483647!important;cursor:none!important;}'
+      + 'z-index:2147483647!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;}'
       + 'html:not(.nfsu2-ingame) #nfsu2-blackout{position:fixed!important;inset:0!important;z-index:2147483645!important;'
       + 'display:block!important;background:#000!important;opacity:1!important;visibility:visible!important;'
-      + 'pointer-events:none!important;overflow:hidden!important;cursor:none!important;}'
+      + 'pointer-events:none!important;overflow:hidden!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;}'
       + 'html:not(.nfsu2-ingame) #nfsu2-splash{position:fixed!important;inset:0!important;z-index:2147483646!important;'
       + 'display:flex!important;align-items:center!important;justify-content:center!important;'
       + 'background:#000!important;opacity:1!important;visibility:visible!important;pointer-events:all!important;'
-      + 'overflow:hidden!important;cursor:none!important;'
+      + 'overflow:hidden!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;'
       + 'font-family:"Helvetica Neue",Helvetica,Arial,sans-serif!important;'
       + 'transition:opacity .5s ease!important;}'
       + '#nfsu2-splash .nfsu2-splash-inner{display:flex!important;flex-direction:column!important;'
@@ -2318,9 +2335,9 @@ def _early_hide_js() -> str:
       + '#nfsu2-splash .nfsu2-tag{margin-top:18px!important;color:#8a8a8a!important;font-size:13px!important;'
       + 'font-style:italic!important;letter-spacing:.08em!important;visibility:visible!important;}'
       + '@keyframes nfsu2pulse{0%,100%{opacity:.35}50%{opacity:1}}'
-      + '#nfsu2-exit-modal{z-index:2147483647!important;cursor:none!important;}'
+      + '#nfsu2-exit-modal{z-index:2147483647!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;}'
 
-    var COVER_CSS_VER = '1.8.0-overlay';
+    var COVER_CSS_VER = '1.8.1-overlay';
     var ensureCoverCss = function () {
       try {
         var st = document.getElementById('nfsu2-early-hide');
@@ -2350,11 +2367,11 @@ def _early_hide_js() -> str:
         html.classList.add('nfsu2-gameonly', 'nfsu2-cover');
         html.style.background = '#000';
         html.style.overflow = 'hidden';
-        html.style.cursor = 'none';
+        html.style.cursor = 'url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none';
         if (document.body) {
           document.body.style.background = '#000';
           document.body.style.overflow = 'hidden';
-          document.body.style.cursor = 'none';
+          document.body.style.cursor = 'url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none';
         }
         ensureCoverCss();
         var mount = function (el) {
@@ -2378,9 +2395,9 @@ def _early_hide_js() -> str:
             // Keep inline fallback styles — clearing cssText broke the loader when CSS lag
             sp.style.cssText = 'position:fixed;inset:0;z-index:2147483646;display:flex;'
               + 'align-items:center;justify-content:center;background:#000;opacity:1;visibility:visible;'
-              + 'pointer-events:all;cursor:none;overflow:hidden;font-family:Helvetica,Arial,sans-serif';
+              + 'pointer-events:all;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none;overflow:hidden;font-family:Helvetica,Arial,sans-serif';
             bo.style.cssText = 'position:fixed;inset:0;z-index:2147483645;display:block;background:#000;'
-              + 'opacity:1;visibility:visible;pointer-events:none;overflow:hidden;cursor:none';
+              + 'opacity:1;visibility:visible;pointer-events:none;overflow:hidden;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none';
             var ld = sp.querySelector('.nfsu2-loading');
             if (ld) ld.textContent = ld.textContent || 'Loading';
           }
@@ -2415,10 +2432,10 @@ def _early_hide_js() -> str:
         }
         // Inline styles first — CSS sheet can lag a frame on soft GPU / SPA navigations
         bo.style.cssText = 'position:fixed;inset:0;z-index:2147483645;display:block;background:#000;'
-          + 'opacity:1;visibility:visible;pointer-events:none;overflow:hidden;cursor:none';
+          + 'opacity:1;visibility:visible;pointer-events:none;overflow:hidden;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none';
         sp.style.cssText = 'position:fixed;inset:0;z-index:2147483646;display:flex;'
           + 'align-items:center;justify-content:center;background:#000;opacity:1;visibility:visible;'
-          + 'pointer-events:all;cursor:none;overflow:hidden;font-family:Helvetica,Arial,sans-serif';
+          + 'pointer-events:all;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none;overflow:hidden;font-family:Helvetica,Arial,sans-serif';
         mount(sp);
         try { if (bo.parentNode === html) html.appendChild(bo); } catch (eOrd2) {}
         try { if (sp.parentNode === html) html.appendChild(sp); } catch (eOrd3) {}
@@ -2532,7 +2549,7 @@ def _early_hide_js() -> str:
     }
     document.documentElement.style.background = '#000';
     document.documentElement.style.overflow = 'hidden';
-    document.documentElement.style.cursor = 'none';
+    document.documentElement.style.cursor = 'url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none';
     document.documentElement.style.color = 'transparent';
     document.documentElement.classList.add('nfsu2-gameonly', 'nfsu2-cover');
     ensureCoverCss();
@@ -2737,11 +2754,11 @@ def _early_hide_js() -> str:
         ensureSplash();
         document.documentElement.style.background = '#000';
         document.documentElement.style.overflow = 'hidden';
-        document.documentElement.style.cursor = 'none';
+        document.documentElement.style.cursor = 'url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none';
         if (document.body) {
           document.body.style.background = '#000';
           document.body.style.overflow = 'hidden';
-          document.body.style.cursor = 'none';
+          document.body.style.cursor = 'url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none';
         }
         try { if (window.__nfsu2NukeSiteChrome) window.__nfsu2NukeSiteChrome(); } catch (eN) {}
       } catch (e) {}
@@ -3245,20 +3262,20 @@ def _force_cursor_scrollbar_hide_js() -> str:
           cs.id = 'nfsu2-cursor-hide';
           (document.documentElement || document.head || document.body).appendChild(cs);
         }
-        cs.setAttribute('data-ver', '1.8.0');
+        cs.setAttribute('data-ver', '1.8.1');
         cs.textContent = [
           'html,body{overflow:hidden!important;scrollbar-width:none!important;',
-          '-ms-overflow-style:none!important;cursor:none!important;}',
+          '-ms-overflow-style:none!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;}',
           'html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{',
           'display:none!important;width:0!important;height:0!important;}',
-          'html,body,*,*::before,*::after{cursor:none!important;}',
+          'html,body,*,*::before,*::after{cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;}',
           '*{scrollbar-width:none!important;-ms-overflow-style:none!important;}'
         ].join('');
-        try { document.documentElement.style.cursor = 'none'; } catch (e0) {}
+        try { document.documentElement.style.cursor = 'url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none'; } catch (e0) {}
         try { document.documentElement.style.overflow = 'hidden'; } catch (e1) {}
         try {
           if (document.body) {
-            document.body.style.cursor = 'none';
+            document.body.style.cursor = 'url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none';
             document.body.style.overflow = 'hidden';
           }
         } catch (e2) {}

@@ -41,28 +41,29 @@
     </control>
 
     <control type="label" id="121">
-      <left>1200</left><top>32</top><width>656</width><height>28</height>
+      <left>980</left><top>32</top><width>760</width><height>28</height>
       <align>right</align><aligny>center</aligny>
       <font>font13</font>
       <textcolor>FFFFFFFF</textcolor>
+      <scroll>true</scroll>
       <label>$ADDON[plugin.program.nfsu2 30279]</label>
     </control>
     <control type="label" id="122">
-      <left>1200</left><top>64</top><width>208</width><height>28</height>
+      <left>980</left><top>64</top><width>240</width><height>28</height>
       <align>right</align><aligny>center</aligny>
       <font>font12</font>
       <textcolor>FF8A8A8A</textcolor>
       <label>– łącznie</label>
     </control>
     <control type="label" id="123">
-      <left>1424</left><top>64</top><width>208</width><height>28</height>
+      <left>1230</left><top>64</top><width>240</width><height>28</height>
       <align>right</align><aligny>center</aligny>
       <font>font12</font>
       <textcolor>FF8A8A8A</textcolor>
       <label>– roam</label>
     </control>
     <control type="label" id="124">
-      <left>1648</left><top>64</top><width>208</width><height>28</height>
+      <left>1480</left><top>64</top><width>260</width><height>28</height>
       <align>right</align><aligny>center</aligny>
       <font>font12</font>
       <textcolor>FF8A8A8A</textcolor>
@@ -144,53 +145,58 @@
 
     <!-- Frost panel — absolute, fixed size -->
     <control type="image">
-      <left>180</left><top>356</top><width>1200</width><height>500</height>
+      <left>140</left><top>356</top><width>1280</width><height>500</height>
       <texture colordiffuse="99D0D0D0" border="28">frost.png</texture>
       <bordertexture colordiffuse="44FFFFFF" border="28">tile-border.png</bordertexture>
       <bordersize>2</bordersize>
     </control>
 
     <control type="list" id="300">
-      <left>200</left><top>372</top><width>1160</width><height>468</height>
+      <left>168</left><top>372</top><width>1224</width><height>468</height>
       <itemgap>2</itemgap>
       <orientation>vertical</orientation>
       <onup>200</onup>
       <ondown>400</ondown>
       <scrolltime>140</scrolltime>
-      <!-- Extra right margin (~96px) so Label2 captions are not clipped by capsule edge -->
-      <itemlayout height="72" width="1160">
+      <!-- 180px right inset inside the row so Label/Label2 clear the frost border,
+           the list clip, and TV overscan. Long EN/PL strings scroll instead of clipping. -->
+      <itemlayout height="72" width="1224">
         <control type="label">
-          <left>36</left><top>8</top><width>560</width><height>56</height>
+          <left>24</left><top>8</top><width>540</width><height>56</height>
           <align>left</align><aligny>center</aligny>
           <font>font12</font>
           <textcolor>FFFFFFFF</textcolor>
+          <scroll>true</scroll>
           <info>ListItem.Label</info>
         </control>
         <control type="label">
-          <left>620</left><top>8</top><width>420</width><height>56</height>
+          <right>220</right><width>400</width><top>8</top><height>56</height>
           <align>right</align><aligny>center</aligny>
           <font>font12</font>
           <textcolor>FFE0E0E0</textcolor>
+          <scroll>true</scroll>
           <info>ListItem.Label2</info>
         </control>
       </itemlayout>
-      <focusedlayout height="72" width="1160">
+      <focusedlayout height="72" width="1224">
         <control type="image">
-          <left>8</left><top>4</top><width>1128</width><height>64</height>
+          <left>8</left><top>4</top><width>1016</width><height>64</height>
           <texture colordiffuse="FFC8FF00" border="26">capsule.png</texture>
         </control>
         <control type="label">
-          <left>36</left><top>8</top><width>560</width><height>56</height>
+          <left>24</left><top>8</top><width>540</width><height>56</height>
           <align>left</align><aligny>center</aligny>
           <font>font12</font>
           <textcolor>FF101010</textcolor>
+          <scroll>true</scroll>
           <info>ListItem.Label</info>
         </control>
         <control type="label">
-          <left>620</left><top>8</top><width>420</width><height>56</height>
+          <right>220</right><width>400</width><top>8</top><height>56</height>
           <align>right</align><aligny>center</aligny>
           <font>font12</font>
           <textcolor>FF101010</textcolor>
+          <scroll>true</scroll>
           <info>ListItem.Label2</info>
         </control>
       </focusedlayout>
@@ -198,7 +204,7 @@
 
     <!-- Bottom-right pills — fixed -->
     <control type="button" id="400">
-      <left>1460</left><top>760</top><width>380</width><height>72</height>
+      <left>1460</left><top>760</top><width>340</width><height>72</height>
       <label>$ADDON[plugin.program.nfsu2 30240]</label>
       <font>font12</font>
       <align>center</align><aligny>center</aligny>
@@ -212,7 +218,7 @@
       <onup>300</onup><ondown>401</ondown>
     </control>
     <control type="button" id="401">
-      <left>1460</left><top>848</top><width>380</width><height>72</height>
+      <left>1460</left><top>848</top><width>340</width><height>72</height>
       <label>$ADDON[plugin.program.nfsu2 30241]</label>
       <font>font12</font>
       <align>center</align><aligny>center</aligny>
@@ -226,7 +232,7 @@
       <onup>400</onup><ondown>402</ondown>
     </control>
     <control type="button" id="402">
-      <left>1460</left><top>936</top><width>180</width><height>56</height>
+      <left>1460</left><top>936</top><width>160</width><height>56</height>
       <label>$ADDON[plugin.program.nfsu2 30136]</label>
       <font>font12</font>
       <align>center</align><aligny>center</aligny>
@@ -240,7 +246,7 @@
       <onup>401</onup><onright>403</onright>
     </control>
     <control type="button" id="403">
-      <left>1660</left><top>936</top><width>180</width><height>56</height>
+      <left>1640</left><top>936</top><width>160</width><height>56</height>
       <label>$ADDON[plugin.program.nfsu2 30247]</label>
       <font>font12</font>
       <align>center</align><aligny>center</aligny>

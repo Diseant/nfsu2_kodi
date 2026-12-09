@@ -295,8 +295,14 @@ def prepare_env(
 
     env.pop("DISPLAY", None)
     env.pop("WAYLAND_DISPLAY", None)
-    env.setdefault("WLR_NO_HARDWARE_CURSORS", "1")
-    env.setdefault("XCURSOR_SIZE", "1")
+    try:
+        from . import runtime as runtime_mod
+
+        env = runtime_mod.apply_cursor_hide_env(env)
+    except Exception:
+        env["WLR_NO_HARDWARE_CURSORS"] = "1"
+        env["XCURSOR_THEME"] = "nfsu2-blank"
+        env["XCURSOR_SIZE"] = "32"
     env["HOME"] = env.get("HOME") or (
         "/storage" if os.path.isdir("/storage") else os.path.expanduser("~")
     )
@@ -371,11 +377,20 @@ def write_session_script(
             chrome_bin = a
             break
     env = prepare_env(addon_path, {}, cage=cage, chrome_binary=chrome_bin)
+    try:
+        from . import runtime as runtime_mod
+
+        env = runtime_mod.apply_cursor_hide_env(env)
+    except Exception:
+        pass
     ld = env.get("LD_LIBRARY_PATH", "")
     xdg = env.get("XDG_RUNTIME_DIR", "/tmp")
     wlr = env.get("WLR_RENDERER", "gles2")
     seat = env.get("LIBSEAT_BACKEND", "builtin")
     home = env.get("HOME", "/storage")
+    xcursor_theme = env.get("XCURSOR_THEME", "nfsu2-blank")
+    xcursor_path = env.get("XCURSOR_PATH", "/tmp/nfsu2-cursors")
+    xcursor_size = env.get("XCURSOR_SIZE", "32")
 
     def q(s: str) -> str:
         return "'" + s.replace("'", "'\"'\"'") + "'"
@@ -393,7 +408,11 @@ export WLR_RENDERER={q(wlr)}
 export WLR_LIBINPUT_NO_DEVICES=0
 export LIBSEAT_BACKEND={q(seat)}
 export WLR_NO_HARDWARE_CURSORS=1
-export XCURSOR_SIZE=1
+export XCURSOR_THEME={q(xcursor_theme)}
+export XCURSOR_PATH={q(xcursor_path)}
+export XCURSOR_SIZE={q(xcursor_size)}
+export PULSE_LATENCY_MSEC=60
+export PIPEWIRE_LATENCY=2880/48000
 unset DISPLAY
 unset WAYLAND_DISPLAY
 

@@ -257,9 +257,9 @@ def ug2_overlay_css() -> str:
     return (
         "#nfsu2-exit-modal{position:fixed!important;inset:0!important;z-index:2147483647!important;"
         "display:none;align-items:center!important;justify-content:center!important;"
-        "background:rgba(8,8,8,.78)!important;cursor:none!important;"
+        "background:rgba(8,8,8,.78)!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;"
         "font-family:'Helvetica Neue',Helvetica,Arial,sans-serif!important;pointer-events:auto!important;}"
-        "#nfsu2-exit-modal,#nfsu2-exit-modal *{cursor:none!important;}"
+        "#nfsu2-exit-modal,#nfsu2-exit-modal *{cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;}"
         "#nfsu2-exit-modal .nfsu2-ug2-panel{width:min(92vw,560px)!important;margin:24px!important;"
         "padding:36px 40px 32px!important;border-radius:2px!important;"
         "background:linear-gradient(180deg,rgba(40,40,40,.94),rgba(18,18,18,.97))!important;"
@@ -350,10 +350,61 @@ def volume_osd_js(uris: Optional[Dict[str, str]] = None) -> str:
           }
         }
         el.classList.add('nfsu2-vol-show');
+        // Inline !important — stylesheet opacity:0 and the game canvas layer
+        // were hiding the OSD on LibreELEC (Kodi is not running, so no skin OSD).
+        var pin = function (node, prop, value) {
+          try { node.style.setProperty(prop, value, 'important'); } catch (eP) {}
+        };
+        pin(el, 'display', 'block');
+        pin(el, 'visibility', 'visible');
+        pin(el, 'opacity', '1');
+        pin(el, 'position', 'fixed');
+        pin(el, 'left', '50%');
+        pin(el, 'bottom', '8%');
+        pin(el, 'transform', 'translateX(-50%)');
+        pin(el, 'z-index', '2147483647');
+        pin(el, 'min-width', '320px');
+        pin(el, 'padding', '22px 40px 26px');
+        pin(el, 'background', 'rgba(8,8,8,.94)');
+        pin(el, 'color', '#c8f088');
+        pin(el, 'border', '2px solid rgba(200,240,136,.9)');
+        pin(el, 'border-radius', '4px');
+        pin(el, 'text-align', 'center');
+        pin(el, 'pointer-events', 'none');
+        pin(el, 'font-family', 'Helvetica, Arial, sans-serif');
+        if (pctEl) {
+          pin(pctEl, 'color', '#c8f088');
+          pin(pctEl, 'font-size', '64px');
+          pin(pctEl, 'font-weight', '700');
+          pin(pctEl, 'font-style', 'italic');
+          pin(pctEl, 'line-height', '1');
+          pin(pctEl, 'opacity', '1');
+          pin(pctEl, 'visibility', 'visible');
+        }
+        if (label) {
+          pin(label, 'color', '#d0d0d0');
+          pin(label, 'font-size', '14px');
+          pin(label, 'opacity', '1');
+          pin(label, 'visibility', 'visible');
+        }
+        if (fill) {
+          pin(fill, 'background', '#c8f088');
+          pin(fill, 'height', '12px');
+          pin(fill, 'display', 'block');
+        }
+        try {
+          var root = document.documentElement || document.body;
+          if (el.parentNode !== root) root.appendChild(el);
+          else root.appendChild(el);
+        } catch (eM) {}
         clearTimeout(window.__nfsu2VolOsdT);
         window.__nfsu2VolOsdT = setTimeout(function () {
-          try { el.classList.remove('nfsu2-vol-show'); } catch (e) {}
-        }, 1600);
+          try {
+            el.classList.remove('nfsu2-vol-show');
+            el.style.setProperty('opacity', '0', 'important');
+            el.style.setProperty('visibility', 'hidden', 'important');
+          } catch (e) {}
+        }, 2200);
       } catch (e) {}
     };
 """

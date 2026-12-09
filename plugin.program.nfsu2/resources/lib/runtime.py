@@ -16,6 +16,7 @@ import os
 import platform
 import shutil
 import stat
+import struct
 import subprocess
 import tarfile
 import tempfile
@@ -37,7 +38,7 @@ CFT_JSON = (
     "https://googlechromelabs.github.io/chrome-for-testing/"
     "last-known-good-versions-with-downloads.json"
 )
-USER_AGENT = "plugin.program.nfsu2/1.8.0"
+USER_AGENT = "plugin.program.nfsu2/1.8.1"
 
 # PCI vendor IDs seen under /sys/class/drm/*/device/vendor
 _GPU_VENDOR_AMD = "0x1002"
@@ -173,21 +174,21 @@ def boot_blank_html_path() -> str:
     )
     # 16:9-safe centered loader — logo keeps aspect (object-fit:contain), never stretched.
     html = f"""<!DOCTYPE html>
-<html lang="en" style="background:#000;cursor:none;overflow:hidden"><head>
+<html lang="en" style="background:#000;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none;overflow:hidden"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark only">
 <meta name="theme-color" content="#000000">
 <title>Underground 2 Revived</title>
 <style>
-html,body{{margin:0;padding:0;background:#000!important;color:#c4c4c4;cursor:none!important;
+html,body{{margin:0;padding:0;background:#000!important;color:#c4c4c4;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;
   overflow:hidden!important;height:100%;width:100%;overscroll-behavior:none!important;
   scrollbar-width:none!important;-ms-overflow-style:none!important;
   font-family:"Helvetica Neue",Helvetica,Arial,sans-serif}}
 html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{{display:none!important;width:0!important;height:0!important}}
-html,body,*,*::before,*::after{{cursor:none!important}}
+html,body,*,*::before,*::after{{cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important}}
 #splash{{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
-  background:#000!important;cursor:none!important;overflow:hidden!important;z-index:2147483646}}
+  background:#000!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;overflow:hidden!important;z-index:2147483646}}
 #inner{{display:flex;flex-direction:column;align-items:center;justify-content:center;
   width:min(90vw,720px);max-height:90vh;padding:24px;box-sizing:border-box}}
 #logo{{display:block;width:auto;height:auto;max-width:min(42vw,420px);max-height:min(28vh,220px);
@@ -201,10 +202,10 @@ html,body,*,*::before,*::after{{cursor:none!important}}
 @keyframes pulse{{0%,100%{{opacity:.35}}50%{{opacity:1}}}}
 </style>
 <script>
-try{{document.documentElement.style.cssText='background:#000!important;cursor:none!important;overflow:hidden!important';}}catch(e){{}}
+try{{document.documentElement.style.cssText='background:#000!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;overflow:hidden!important';}}catch(e){{}}
 </script>
 </head>
-<body style="background:#000;cursor:none;overflow:hidden">
+<body style="background:#000;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none;overflow:hidden">
 <div id="splash"><div id="inner">{img}<div id="tag">nfsu2.xyz</div><div id="loading"><span>Loading</span></div></div></div>
 </body></html>
 """
@@ -214,6 +215,99 @@ try{{document.documentElement.style.cssText='background:#000!important;cursor:no
     except OSError as exc:
         xbmc.log(f"[nfsu2] boot html write failed: {exc}", xbmc.LOGWARNING)
     return path
+
+
+_CURSOR_NAMES = (
+    "left_ptr",
+    "default",
+    "arrow",
+    "top_left_arrow",
+    "right_ptr",
+    "hand",
+    "hand1",
+    "hand2",
+    "pointer",
+    "pointing_hand",
+    "grab",
+    "grabbing",
+    "xterm",
+    "ibeam",
+    "text",
+    "crosshair",
+    "cross",
+    "plus",
+    "move",
+    "all-scroll",
+    "not-allowed",
+    "no-drop",
+    "wait",
+    "watch",
+    "progress",
+    "help",
+    "context-menu",
+    "zoom-in",
+    "zoom-out",
+)
+
+
+def _blank_xcursor_bytes(sizes: tuple = (16, 24, 32, 48, 64, 96)) -> bytes:
+    """Xcursor file of fully transparent images.
+
+    A null CSS cursor is a null Wayland surface, and cage then draws the theme
+    pointer. The theme itself has to be blank or the pointer stays visible.
+    """
+    images = []
+    for size in sizes:
+        header = struct.pack(
+            "<IIIIIIIII",
+            36,
+            0xFFFD0002,
+            size,
+            1,
+            size,
+            size,
+            0,
+            0,
+            0,
+        )
+        images.append(header + (b"\x00\x00\x00\x00" * (size * size)))
+    ntoc = len(images)
+    pos = 16 + 12 * ntoc
+    toc = b""
+    blob = b""
+    for size, img in zip(sizes, images):
+        toc += struct.pack("<III", 0xFFFD0002, size, pos)
+        blob += img
+        pos += len(img)
+    header = struct.pack("<IIII", 0x72756358, 16, 0x00010000, ntoc)
+    return header + toc + blob
+
+
+def install_blank_cursor_theme(root: str = "/tmp/nfsu2-cursors") -> str:
+    """Write theme `nfsu2-blank` and return XCURSOR_PATH (the parent directory)."""
+    theme = os.path.join(root, "nfsu2-blank")
+    cursors = os.path.join(theme, "cursors")
+    os.makedirs(cursors, exist_ok=True)
+    payload = _blank_xcursor_bytes()
+    for name in _CURSOR_NAMES:
+        path = os.path.join(cursors, name)
+        try:
+            with open(path, "wb") as fh:
+                fh.write(payload)
+        except OSError:
+            continue
+    index = os.path.join(theme, "index.theme")
+    try:
+        with open(index, "w", encoding="utf-8") as fh:
+            fh.write(
+                "[Icon Theme]\n"
+                "Name=nfsu2-blank\n"
+                "Comment=Transparent kiosk cursor\n"
+                "Inherits=nfsu2-blank\n"
+            )
+    except OSError:
+        pass
+    return root
 
 
 def _x11_env() -> dict:
@@ -227,8 +321,8 @@ def _x11_env() -> dict:
                     break
         except OSError:
             pass
-    # Tiny blank cursor theme fallback when CSS cursor:none is late
-    env.setdefault("XCURSOR_SIZE", "1")
+    env.setdefault("XCURSOR_SIZE", "32")
+    env.setdefault("XCURSOR_THEME", "nfsu2-blank")
     return env
 
 
@@ -297,11 +391,22 @@ def hide_system_cursor_x11() -> None:
 
 
 def apply_cursor_hide_env(env: Optional[dict] = None) -> dict:
-    """Env tweaks so Chrome/X11/Wayland paint without a visible OS pointer."""
+    """Env tweaks so cage/wlroots and Chrome paint no visible OS pointer.
+
+    A null CSS cursor asks Chrome for a null surface. wlroots then draws
+    the Xcursor theme instead, which is why the pointer stayed visible on
+    LibreELEC. A fully transparent theme plus a 32px size (size 1 misses the
+    theme and falls back to Adwaita) hides it. Hardware cursors bypass that
+    theme, so they stay off.
+    """
     out = dict(env or os.environ)
-    out.setdefault("XCURSOR_SIZE", "1")
-    # Software cursor path is easier to blank via CSS on cage / Chromebook
-    out.setdefault("WLR_NO_HARDWARE_CURSORS", "1")
+    try:
+        out["XCURSOR_PATH"] = install_blank_cursor_theme()
+    except OSError as exc:
+        xbmc.log(f"[nfsu2] blank cursor theme: {exc}", xbmc.LOGWARNING)
+    out["XCURSOR_THEME"] = "nfsu2-blank"
+    out["XCURSOR_SIZE"] = "32"
+    out["WLR_NO_HARDWARE_CURSORS"] = "1"
     return out
 
 
@@ -2169,6 +2274,9 @@ def build_launch_args(
         "GlobalMediaControls",
         "HappinessTrackingSurveysForDesktop",
         "ImprovedCookieControls",
+        # LibreELEC has no chrome-sandbox helper. Keep AudioServiceOutOfProcess
+        # enabled so audio is not mixed on the GPU thread (crackle).
+        "AudioServiceSandbox",
     ]
     if intel_hd or (use_gl and not use_vk and not use_soft):
         # Single --disable-features list — never add a second flag that overrides UI disables.
@@ -2223,6 +2331,7 @@ def build_launch_args(
         "--password-store=basic",
         "--use-mock-keychain",
         "--check-for-update-interval=31536000",
+        "--hide-scrollbars",
     ]
     if intel_hd or desktop_hw:
         # Forced hardware path: always require GPU process / HW compositing.
@@ -2390,7 +2499,7 @@ def build_launch_args(
         elif soft_or_weak:
             extra_dis = (
                 "CalculateNativeWinOcclusion,IntensiveWakeUpThrottling,"
-                "BackForwardCache,MediaRouter,AudioServiceOutOfProcess,"
+                "BackForwardCache,MediaRouter,"
                 "VizDisplayCompositor"
             )
             for i, a in enumerate(args):
@@ -2554,7 +2663,7 @@ def start_chrome(args: list, env: Optional[dict] = None) -> subprocess.Popen:
     if has_wayland() and not has_x11():
         args = [a for a in args if not a.startswith("--ozone-platform=")]
         args = [args[0], "--ozone-platform=wayland"] + args[1:]
-    # Hide OS pointer before kiosk paints (CSS cursor:none alone is late on Chromebook).
+    # Hide OS pointer before kiosk paints (page CSS alone is late on cage / Chromebook).
     try:
         run_env = apply_cursor_hide_env(run_env)
         hide_system_cursor_x11()

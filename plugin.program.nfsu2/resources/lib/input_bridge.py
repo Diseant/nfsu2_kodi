@@ -6,8 +6,9 @@ Same /dev/input devices Kodi uses (USB remote, CEC HID, joysticks) → CDP /
 JS virtual gamepad so official nfsu2.xyz stays controllable.
 
 Exit (return to Kodi):
-  - Home, Stop, Exit, Red  → immediate exit
-  - Back short → styled "Wyjść do Kodi?" modal
+  - Stop, Exit, Red  → immediate exit
+  - Home → site menu (#menu); stays until the player closes it
+  - Back short → styled "Wyjść do Kodi?" modal (or in-game Escape)
   - Back held ~1.2s OR 3× quickly → exit
 Physical gamepads are NOT opened here (Chrome native Gamepad API).
 """
@@ -182,15 +183,12 @@ _KEYMAP: Dict[int, Tuple[str, str, int]] = {
     BTN_START: ("Enter", "Enter", 13),
 }
 
-# Immediate exit → Kodi (Home/Stop/Exit — never trap user)
+# Immediate exit → Kodi. Home is the site menu and must not end the session.
 _EXIT_IMMEDIATE = {
-    KEY_HOME,
-    KEY_HOMEPAGE,
     KEY_EXIT,
     KEY_STOP,
     KEY_STOPCD,
     KEY_RED,
-    BTN_MODE,  # Xbox Guide / PS button
 }
 
 # Hold / triple → exit (Back/Esc work as Escape in-game on short press)
@@ -345,7 +343,23 @@ def _inject_runtime_helpers(session: cdp.CDPSession) -> None:
       } catch (e) {}
       try {
         if (window.__nfsu2ShowVolume) window.__nfsu2ShowVolume(p, m);
-        else if (window.__nfsu2Hud) window.__nfsu2Hud(m ? 'Mute' : ('Volume ' + p + '%'), 'vol');
+        else {
+          var el = document.getElementById('nfsu2-vol-osd');
+          if (!el) {
+            el = document.createElement('div');
+            el.id = 'nfsu2-vol-osd';
+            (document.documentElement || document.body).appendChild(el);
+          }
+          el.textContent = m ? 'MUTE' : ('Volume ' + p + '%');
+          el.style.cssText = 'position:fixed;left:50%;bottom:8%;transform:translateX(-50%);'
+            + 'z-index:2147483647;min-width:280px;padding:22px 36px;text-align:center;'
+            + 'background:rgba(8,8,8,.94);color:#c8f088;border:2px solid rgba(200,240,136,.9);'
+            + 'font:italic 700 56px/1 Helvetica,Arial,sans-serif;pointer-events:none;opacity:1;visibility:visible';
+          clearTimeout(window.__nfsu2VolOsdT);
+          window.__nfsu2VolOsdT = setTimeout(function () {
+            try { el.style.opacity = '0'; el.style.visibility = 'hidden'; } catch (eH) {}
+          }, 2200);
+        }
       } catch (e) {}
       return 'vol:' + p + (m ? ':mute' : '');
     };
@@ -354,7 +368,7 @@ def _inject_runtime_helpers(session: cdp.CDPSession) -> None:
   if (!document.getElementById('nfsu2-exit-hint')) {
     const d = document.createElement('div');
     d.id = 'nfsu2-exit-hint';
-    d.textContent = 'Wyjście → Kodi: Home / Stop · Back przytrzymaj';
+    d.textContent = 'Menu: Home · Wyjście → Kodi: Stop · Back przytrzymaj';
     d.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:2147483647;padding:10px 16px;'
       + 'background:rgba(18,18,18,.88);border:1px solid rgba(200,240,136,.35);color:#c8f088;'
       + 'font:italic 600 13px/1.3 "Helvetica Neue",Helvetica,Arial,sans-serif;letter-spacing:.06em;'
@@ -631,6 +645,11 @@ class InputBridge:
         # Volume like Kodi (CEC / IR Consumer Control)
         if pressed and code in _VOLUME_KEYS:
             self._apply_volume_key(session, code)
+            return
+
+        # Home opens the site menu (#menu). Cage already delivers the key to
+        # Chrome — a second CDP Home would toggle that menu shut. Do not exit.
+        if code in (KEY_HOME, KEY_HOMEPAGE):
             return
 
         # Immediate exit

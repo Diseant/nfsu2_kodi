@@ -300,8 +300,11 @@ def write_wrapper_script() -> str:
             VOL_MUTE=$(grep -q '"muted"[[:space:]]*:[[:space:]]*true' "$VOL_FILE" && echo 1 || echo 0)
             [ -n "$VOL_PCT" ] || VOL_PCT=100
           fi
-          pactl load-module module-alsa-sink device=default >/dev/null 2>&1 || true
-          sleep 1
+          pactl load-module module-alsa-sink device=default tsched=1 tsched_buffer_size=11520 tsched_buffer_watermark=5760 rate=48000 channels=2 format=s16le >/dev/null 2>&1 \\
+            || pactl load-module module-alsa-sink device=default >/dev/null 2>&1 || true
+          sleep 0.3
+          export PULSE_LATENCY_MSEC=60
+          export PIPEWIRE_LATENCY=2880/48000
           SINK=$(pactl list short sinks 2>/dev/null | awk '!/auto_null/{{print $2; exit}}')
           if [ -n "$SINK" ]; then
             pactl set-default-sink "$SINK" >/dev/null 2>&1 || true

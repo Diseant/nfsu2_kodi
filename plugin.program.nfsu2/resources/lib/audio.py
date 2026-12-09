@@ -212,6 +212,15 @@ def adjust_volume(delta: int = 0, *, toggle_mute: bool = False) -> Tuple[int, bo
     return vol, muted
 
 
+# Chrome/Pulse default is a ~2s tsched buffer; the watermark is about half of that,
+# which is the "~1 second later" delay. 60ms is low enough to feel realtime and
+# large enough that HDMI on the T640 does not underrun (crackle).
+PULSE_LATENCY_MSEC = "60"
+PIPEWIRE_QUANTUM = "2880/48000"  # 60 ms at 48 kHz
+_TSCHED_BUFFER_BYTES = "11520"  # 48000 * 0.060 * 2ch * 2 bytes
+_TSCHED_WATERMARK_BYTES = "5760"
+
+
 def _pactl(*args: str, timeout: float = 8.0) -> Tuple[int, str]:
     try:
         proc = subprocess.run(
@@ -259,6 +268,38 @@ def apply_volume_to_sink(sink: str, volume_pct: Optional[int] = None, muted: Opt
     _log(f"Pulse volume → {vol_arg} mute={muted} (from Kodi)")
 
 
+def _configured_latency_usec(dump: str) -> int:
+    vals = [int(n) for n in re.findall(r"configured\s+(\d+)\s+usec", dump or "", flags=re.I)]
+    if not vals:
+        vals = [int(n) for n in re.findall(r"Latency:\s*(\d+)\s+usec", dump or "", flags=re.I)]
+    return max(vals) if vals else 0
+
+
+def _unload_alsa_sink_modules() -> None:
+    """Drop fat module-alsa-sink instances so we can reload a short buffer."""
+    _code, out = _pactl("list", "short", "modules")
+    for line in out.splitlines():
+        parts = line.split("\t") if "\t" in line else line.split()
+        if len(parts) >= 2 and parts[1] == "module-alsa-sink":
+            _pactl("unload-module", parts[0])
+
+
+def _load_low_latency_sink(device: str) -> Tuple[int, str]:
+    """module-alsa-sink with a 60ms timer buffer (not Pulse's 2s default)."""
+    dev = device or "default"
+    return _pactl(
+        "load-module",
+        "module-alsa-sink",
+        f"device={dev}",
+        "tsched=1",
+        f"tsched_buffer_size={_TSCHED_BUFFER_BYTES}",
+        f"tsched_buffer_watermark={_TSCHED_WATERMARK_BYTES}",
+        "rate=48000",
+        "channels=2",
+        "format=s16le",
+    )
+
+
 def ensure_pulse_sink_for_game(alsa_device: Optional[str] = None) -> Tuple[bool, str]:
     """
     After Kodi released ALSA: ensure a real Pulse sink exists and is default.
@@ -285,18 +326,29 @@ def ensure_pulse_sink_for_game(alsa_device: Optional[str] = None) -> Tuple[bool,
             target = name
             break
 
+    _code_lat, sink_dump = _pactl("list", "sinks")
+    if target and _configured_latency_usec(sink_dump) > 150_000:
+        _log(
+            "Pulse configured latency "
+            f"{_configured_latency_usec(sink_dump)} usec — reloading 60ms ALSA sink"
+        )
+        _unload_alsa_sink_modules()
+        target = None
+        time.sleep(0.2)
+
     if not target:
-        _log(f"loading module-alsa-sink device={device!r} (from Kodi: {label})")
-        code, out = _pactl("load-module", "module-alsa-sink", f"device={device}")
+        _log(f"loading low-latency module-alsa-sink device={device!r} (from Kodi: {label})")
+        code, out = _load_low_latency_sink(device)
         if code != 0:
+            code, out = _load_low_latency_sink("default")
+        if code != 0:
+            code, out = _load_low_latency_sink("hdmi:CARD=Generic,DEV=0")
+        if code != 0:
+            # Last resort: stock sink. Chrome still requests PULSE_LATENCY_MSEC.
             code, out = _pactl("load-module", "module-alsa-sink", "device=default")
         if code != 0:
-            code, out = _pactl(
-                "load-module", "module-alsa-sink", "device=hdmi:CARD=Generic,DEV=0"
-            )
-        if code != 0:
             return False, f"cannot load alsa sink: {out.strip()}"
-        time.sleep(0.5)
+        time.sleep(0.3)
         _c, sinks_out = _pactl("list", "short", "sinks")
         for line in sinks_out.splitlines():
             parts = line.split()
@@ -365,6 +417,10 @@ def apply_audio_env(env: dict) -> dict:
     env["NFSU2_AUDIO_BACKEND"] = backend
     env["NFSU2_ALSA_DEVICE"] = device or ""
     env.setdefault("ALSA_CARD", "")
+    # Ask Pulse and PipeWire for ~60ms. Without this Chrome inherits the sink's
+    # ~1s watermark (half of the default 2s tsched buffer).
+    env["PULSE_LATENCY_MSEC"] = PULSE_LATENCY_MSEC
+    env["PIPEWIRE_LATENCY"] = PIPEWIRE_QUANTUM
 
     use_pulse = backend in ("auto", "pulse")
     use_alsa = backend == "alsa" or (backend == "auto" and not use_pulse)
@@ -407,18 +463,19 @@ def chrome_audio_flags() -> list:
     device, _ = resolve_output_device()
     backend = chrome_audio_backend()
     flags = [
-        "--disable-features=AudioServiceOutOfProcess,AudioServiceSandbox",
-        "--disable-audio-output-resampler",
-        "--audio-buffer-size=2048",
+        # ~27ms at 48 kHz. Pulse client latency is PULSE_LATENCY_MSEC (60).
+        # Resampler stays ON (44.1 → 48 kHz HDMI crackles when it is forced off).
+        # AudioServiceSandbox is disabled in the single --disable-features list
+        # (a second flag would replace it). Out-of-process audio stays on so the
+        # GPU thread cannot starve the mixer.
+        "--audio-buffer-size=1280",
     ]
     if chrome_force_unmute():
         flags.append("--autoplay-policy=no-user-gesture-required")
-    if backend in ("auto", "pulse"):
-        flags.append("--enable-features=PulseaudioLoopbackForCast")
-    if device and backend in ("auto", "alsa"):
-        flags.append(f"--alsa-output-device={device}")
-    elif device and backend == "pulse":
-        # Still hint ALSA as fallback when Pulse dies on ChromeOS
+    # auto/pulse: Chrome follows PULSE_SINK + PULSE_LATENCY_MSEC. Pinning
+    # --alsa-output-device makes Chrome open ALSA itself and skip that path
+    # (large ALSA period ≈ 1s delay, and it fights Pulse for the HDMI device).
+    if device and backend == "alsa":
         flags.append(f"--alsa-output-device={device}")
     return flags
 
