@@ -322,15 +322,21 @@ def _dispatch_key(session: cdp.CDPSession, key: str, code: str, vk: int, pressed
 
 
 def _inject_runtime_helpers(session: cdp.CDPSession) -> None:
-    js = r"""
+    prelude = ""
+    try:
+        from . import langutil
+
+        prelude = langutil.overlay_i18n_js() + "\n"
+    except Exception as exc:
+        _log(f"overlay i18n: {exc}")
+    js = prelude + r"""
 (() => {
   try { window.focus(); document.body && document.body.focus(); } catch (e) {}
   // Physical pads: leave Chrome native Gamepad API alone (no override / no reconnect spam).
   if (!window.__nfsu2PadUpdate) {
     window.__nfsu2PadUpdate = function () {};
   }
-  if (!window.__nfsu2SetVolume) {
-    window.__nfsu2SetVolume = (pct, muted) => {
+  window.__nfsu2SetVolume = (pct, muted) => {
       const p = Math.max(0, Math.min(100, +pct || 0));
       const m = !!muted;
       const gain = m ? 0 : (p / 100);
@@ -346,31 +352,76 @@ def _inject_runtime_helpers(session: cdp.CDPSession) -> None:
       try {
         if (window.__nfsu2ShowVolume) window.__nfsu2ShowVolume(p, m);
         else {
+          var words = window.__nfsu2I18n || {};
           var el = document.getElementById('nfsu2-vol-osd');
           if (!el) {
             el = document.createElement('div');
             el.id = 'nfsu2-vol-osd';
             (document.documentElement || document.body).appendChild(el);
           }
-          el.textContent = m ? 'MUTE' : ('Volume ' + p + '%');
-          el.style.cssText = 'position:fixed;top:28px;right:28px;left:auto;bottom:auto;transform:none;'
-            + 'z-index:2147483647;width:156px;padding:8px 12px;text-align:right;'
-            + 'background:rgba(8,8,8,.94);color:#c8f088;border:1px solid rgba(200,240,136,.75);'
-            + 'font:italic 700 20px/1.1 Helvetica,Arial,sans-serif;pointer-events:none;opacity:1;visibility:visible';
+          if (!el.querySelector('#nfsu2-vol-track')) {
+            el.innerHTML = '<div id="nfsu2-vol-label"></div><div id="nfsu2-vol-pct"></div>'
+              + '<div id="nfsu2-vol-track"><div id="nfsu2-vol-fill"></div></div>';
+          }
+          var label = document.getElementById('nfsu2-vol-label');
+          var pctEl = document.getElementById('nfsu2-vol-pct');
+          var track = document.getElementById('nfsu2-vol-track');
+          var fill = document.getElementById('nfsu2-vol-fill');
+          if (label) label.textContent = m ? (words.mute || 'Mute') : (words.volume || 'Volume');
+          if (pctEl) pctEl.textContent = p + '%';
+          var pin = function (node, prop, value) {
+            try { if (node) node.style.setProperty(prop, value, 'important'); } catch (eP) {}
+          };
+          pin(el, 'position', 'fixed');
+          pin(el, 'top', '22px');
+          pin(el, 'right', '22px');
+          pin(el, 'z-index', '2147483647');
+          pin(el, 'width', '228px');
+          pin(el, 'padding', '12px 14px 14px');
+          pin(el, 'box-sizing', 'border-box');
+          pin(el, 'background', 'rgba(8,8,8,.92)');
+          pin(el, 'border', '1px solid rgba(200,255,136,.7)');
+          pin(el, 'border-radius', '18px');
+          pin(el, 'text-align', 'right');
+          pin(el, 'pointer-events', 'none');
+          pin(el, 'opacity', '1');
+          pin(el, 'visibility', 'visible');
+          pin(el, 'display', 'block');
+          pin(label, 'color', '#d0d0d0');
+          pin(label, 'font', 'italic 700 11px/1.2 Helvetica,Arial,sans-serif');
+          pin(label, 'letter-spacing', '.16em');
+          pin(label, 'text-transform', 'uppercase');
+          pin(pctEl, 'color', m ? '#9a9a9a' : '#c8ff00');
+          pin(pctEl, 'font', 'italic 700 26px/1 Helvetica,Arial,sans-serif');
+          pin(pctEl, 'margin', '4px 0 10px');
+          pin(track, 'display', 'block');
+          pin(track, 'height', '12px');
+          pin(track, 'width', '100%');
+          pin(track, 'border-radius', '999px');
+          pin(track, 'overflow', 'hidden');
+          pin(track, 'background', 'rgba(255,255,255,.22)');
+          pin(fill, 'display', 'block');
+          pin(fill, 'height', '12px');
+          pin(fill, 'width', (m ? 0 : p) + '%');
+          pin(fill, 'background', '#c8ff00');
+          pin(fill, 'border-radius', '999px');
           clearTimeout(window.__nfsu2VolOsdT);
           window.__nfsu2VolOsdT = setTimeout(function () {
-            try { el.style.opacity = '0'; el.style.visibility = 'hidden'; } catch (eH) {}
-          }, 2200);
+            try {
+              el.style.setProperty('opacity', '0', 'important');
+              el.style.setProperty('visibility', 'hidden', 'important');
+            } catch (eH) {}
+          }, 2000);
         }
       } catch (e) {}
       return 'vol:' + p + (m ? ':mute' : '');
     };
-  }
   // Exit + volume OSD come from skin_osd (active Kodi skin DialogVolumeBar + UG2 exit)
-  if (!document.getElementById('nfsu2-exit-hint')) {
+  var exitHint = (window.__nfsu2I18n && window.__nfsu2I18n.exitHint) || '';
+  if (exitHint && !document.getElementById('nfsu2-exit-hint')) {
     const d = document.createElement('div');
     d.id = 'nfsu2-exit-hint';
-    d.textContent = 'Menu: Home · Wyjście do Kodi: Home ponownie albo Back w menu, potem OK · przytrzymaj Home';
+    d.textContent = exitHint;
     d.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:2147483647;padding:10px 16px;'
       + 'background:rgba(18,18,18,.88);border:1px solid rgba(200,240,136,.35);color:#c8f088;'
       + 'font:italic 600 13px/1.3 "Helvetica Neue",Helvetica,Arial,sans-serif;letter-spacing:.06em;'

@@ -492,6 +492,12 @@ def launch(
     except Exception as vol_exc:
         _log(f"volume snapshot: {vol_exc}")
     try:
+        from . import langutil
+
+        langutil.write_kodi_locale_marker()
+    except Exception as loc_exc:
+        _log(f"locale marker: {loc_exc}")
+    try:
         from . import ports as ports_mod
 
         active_port = ports_mod.get_port()

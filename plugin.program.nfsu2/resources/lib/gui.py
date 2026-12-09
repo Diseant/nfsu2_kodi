@@ -144,7 +144,18 @@ def _bi(text: str) -> str:
         return t
     if t.startswith("[B]") or t.startswith("[I]"):
         return t
-    return f"[B][I]{t}[/I][/B]"
+    # Trailing spaces sit inside the label so the italic shear is not clipped.
+    return f"[B][I]{t}  [/I][/B]"
+
+
+def _italic(text: str) -> str:
+    """Italic label with room for the slant inside the control, not a layout gutter."""
+    t = (text or "").strip()
+    if not t:
+        return ""
+    if t.startswith("[I]") and t.endswith("[/I]"):
+        t = t[3:-4].strip()
+    return f"[I]{t}  [/I]"
 
 
 def _seed_status_label() -> str:
@@ -204,10 +215,10 @@ class MainWindow(xbmcgui.WindowXML):
         except Exception:
             pass
         try:
-            self.getControl(BTN_PLAY).setLabel(f"[B][I]{_L(30240, 'Play')}[/I][/B]")
-            self.getControl(BTN_MENU).setLabel(f"[B][I]{_L(30241, 'Cloud')}[/I][/B]")
-            self.getControl(BTN_REFRESH).setLabel(f"[I]{_L(30136, 'Refresh')}[/I]")
-            self.getControl(BTN_SETTINGS).setLabel(f"[I]{_L(30247, 'Runtime')}[/I]")
+            self.getControl(BTN_PLAY).setLabel(f"[B][I]{_L(30240, 'Play')}  [/I][/B]")
+            self.getControl(BTN_MENU).setLabel(f"[B][I]{_L(30241, 'Cloud')}  [/I][/B]")
+            self.getControl(BTN_REFRESH).setLabel(f"[I]{_L(30136, 'Refresh')}  [/I]")
+            self.getControl(BTN_SETTINGS).setLabel(f"[I]{_L(30247, 'Runtime')}  [/I]")
         except Exception:
             pass
 
@@ -242,7 +253,7 @@ class MainWindow(xbmcgui.WindowXML):
         self._fill_players()
         self._fill_section(self.section, preserve_focus=True)
         try:
-            footer = "Seed: " + _seed_status_label()
+            footer = _L(30317, "Seed") + ": " + _seed_status_label()
             if self.sitemap.game and self.sitemap.game.get("rev"):
                 footer += f"  ·  rev {self.sitemap.game['rev']}"
             try:
@@ -251,7 +262,7 @@ class MainWindow(xbmcgui.WindowXML):
                 footer += f"  ·  {ports.get_port().tag}"
             except Exception:
                 pass
-            self.getControl(LBL_FOOTER).setLabel(f"[I]{footer}[/I]")
+            self.getControl(LBL_FOOTER).setLabel(f"[I]{footer}  [/I]")
         except Exception:
             pass
         if focus in (NAV_LIST, CONTENT_LIST, BTN_PLAY, BTN_MENU, BTN_REFRESH, BTN_SETTINGS):
@@ -292,8 +303,12 @@ class MainWindow(xbmcgui.WindowXML):
             self.getControl(LBL_TOTAL).setLabel(
                 f"{p.get('players', '–')} {_L(30275, 'total')}"
             )
-            self.getControl(LBL_ROAM).setLabel(f"{p.get('roam', '–')} free roam")
-            self.getControl(LBL_ONLINE).setLabel(f"{p.get('online', '–')} Online")
+            self.getControl(LBL_ROAM).setLabel(
+                f"{p.get('roam', '–')} {_L(30315, 'free roam')}"
+            )
+            self.getControl(LBL_ONLINE).setLabel(
+                f"{p.get('online', '–')} {_L(30316, 'Online')}"
+            )
         except Exception:
             pass
 
@@ -528,8 +543,8 @@ class MainWindow(xbmcgui.WindowXML):
             self._content_actions = []
             for label, label2, action in rows:
                 li = xbmcgui.ListItem(
-                    label=f"[I]{label}[/I]",
-                    label2=f"[I]{label2}[/I]" if label2 else "",
+                    label=_italic(label),
+                    label2=_italic(label2) if label2 else "",
                 )
                 ctrl.addItem(li)
                 self._content_actions.append(action)

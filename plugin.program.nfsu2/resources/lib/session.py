@@ -29,7 +29,12 @@ class SplashWindow(xbmcgui.WindowXML):
     def onInit(self) -> None:  # noqa: N802
         try:
             # Keep eyebrow as Loading — only status line carries messages
-            self.getControl(LBL_LOADING).setLabel("Loading")
+            try:
+                from . import langutil
+
+                self.getControl(LBL_LOADING).setLabel(langutil.overlay_i18n().get("loading") or "Loading")
+            except Exception:
+                self.getControl(LBL_LOADING).setLabel("Loading")
         except Exception:
             pass
         try:

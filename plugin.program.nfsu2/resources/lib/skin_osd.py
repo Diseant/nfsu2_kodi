@@ -219,8 +219,33 @@ def ensure_volume_icons() -> Dict[str, str]:
     return uris
 
 
-def ug2_exit_modal_js() -> str:
-    return r"""
+def _overlay_text() -> Dict[str, str]:
+    try:
+        from . import langutil
+
+        return langutil.overlay_i18n()
+    except Exception as exc:
+        _log(f"overlay i18n: {exc}")
+        return {}
+
+
+def ug2_exit_modal_js(text: Optional[Dict[str, str]] = None) -> str:
+    text = text or {}
+    title = json.dumps(text.get("exitTitle") or "Exit to Kodi?")
+    sub = json.dumps(text.get("exitSub") or "The game will close. Cloud progress stays on your account.")
+    yes = json.dumps(text.get("exitYes") or "Yes · Exit")
+    no = json.dumps(text.get("exitNo") or "No · Back")
+    return (
+        "var __nfsu2ExitCopy = { title: "
+        + title
+        + ", sub: "
+        + sub
+        + ", yes: "
+        + yes
+        + ", no: "
+        + no
+        + " };\n"
+        + r"""
     window.__nfsu2ExitFocus = function (i) {
       var yes = document.getElementById('nfsu2-exit-yes');
       var no = document.getElementById('nfsu2-exit-no');
@@ -268,16 +293,23 @@ def ug2_exit_modal_js() -> str:
           m.innerHTML = ''
             + '<div class="nfsu2-ug2-panel">'
             +   '<div class="nfsu2-ug2-eyebrow">Underground 2 Revived</div>'
-            +   '<div class="nfsu2-ug2-title">Wyjść do Kodi?</div>'
-            +   '<div class="nfsu2-ug2-sub">Gra zostanie zamknięta. Postęp Cloud pozostaje na koncie.</div>'
+            +   '<div class="nfsu2-ug2-title"></div>'
+            +   '<div class="nfsu2-ug2-sub"></div>'
             +   '<div class="nfsu2-ug2-actions">'
-            +     '<button type="button" id="nfsu2-exit-yes" class="nfsu2-ug2-pill nfsu2-ug2-pill-yes">Tak · Wyjdź</button>'
-            +     '<button type="button" id="nfsu2-exit-no" class="nfsu2-ug2-pill nfsu2-ug2-pill-no">Nie · Wróć</button>'
+            +     '<button type="button" id="nfsu2-exit-yes" class="nfsu2-ug2-pill nfsu2-ug2-pill-yes"></button>'
+            +     '<button type="button" id="nfsu2-exit-no" class="nfsu2-ug2-pill nfsu2-ug2-pill-no"></button>'
             +   '</div>'
             + '</div>';
           (document.documentElement || document.body).appendChild(m);
+          var copy = window.__nfsu2ExitCopy || __nfsu2ExitCopy || {};
+          var titleEl = m.querySelector('.nfsu2-ug2-title');
+          var subEl = m.querySelector('.nfsu2-ug2-sub');
+          if (titleEl) titleEl.textContent = copy.title || '';
+          if (subEl) subEl.textContent = copy.sub || '';
           var yes = document.getElementById('nfsu2-exit-yes');
           var no = document.getElementById('nfsu2-exit-no');
+          if (yes) yes.textContent = copy.yes || '';
+          if (no) no.textContent = copy.no || '';
           if (yes) yes.onclick = function () {
             window.__nfsu2ExitFocus(0);
             window.__nfsu2ExitActivate();
@@ -292,10 +324,20 @@ def ug2_exit_modal_js() -> str:
           if (m.parentNode !== root) root.appendChild(m);
           else root.appendChild(m);
         } catch (eM) {}
+        var copyNow = (typeof __nfsu2ExitCopy !== 'undefined' && __nfsu2ExitCopy) || window.__nfsu2ExitCopy || {};
+        var titleNow = m.querySelector('.nfsu2-ug2-title');
+        var subNow = m.querySelector('.nfsu2-ug2-sub');
+        var yesNow = document.getElementById('nfsu2-exit-yes');
+        var noNow = document.getElementById('nfsu2-exit-no');
+        if (titleNow && copyNow.title) titleNow.textContent = copyNow.title;
+        if (subNow && copyNow.sub) subNow.textContent = copyNow.sub;
+        if (yesNow && copyNow.yes) yesNow.textContent = copyNow.yes;
+        if (noNow && copyNow.no) noNow.textContent = copyNow.no;
         window.__nfsu2ExitFocus(0);
       } catch (e) {}
     };
 """
+    )
 
 
 def ug2_overlay_css() -> str:
@@ -325,125 +367,157 @@ def ug2_overlay_css() -> str:
         "border-color:rgba(255,255,255,.35)!important;}"
         "#nfsu2-exit-modal .nfsu2-exit-focus{outline:3px solid #fff!important;outline-offset:3px!important;"
         "box-shadow:0 0 0 3px rgba(200,240,136,.55)!important;}"
-        # Small volume OSD in the top-right. Inline pin() repeats this because
-        # the game canvas used to hide a stylesheet-only bar.
-        "#nfsu2-vol-osd{position:fixed!important;top:28px!important;right:28px!important;"
+        # Rounded volume pill, top-right. Inline pin() is what actually shows on
+        # LibreELEC — the game canvas hides a stylesheet-only bar.
+        "#nfsu2-vol-osd{position:fixed!important;top:22px!important;right:22px!important;"
         "left:auto!important;bottom:auto!important;transform:none!important;"
-        "z-index:2147483647!important;width:156px!important;min-width:0!important;"
-        "padding:8px 12px 10px!important;"
-        "background:rgba(12,12,12,.92)!important;border:1px solid rgba(200,240,136,.55)!important;"
-        "border-radius:4px!important;color:#fff!important;"
+        "z-index:2147483647!important;width:228px!important;min-width:228px!important;"
+        "padding:12px 14px 14px!important;box-sizing:border-box!important;"
+        "background:rgba(8,8,8,.92)!important;border:1px solid rgba(200,255,136,.55)!important;"
+        "border-radius:18px!important;color:#fff!important;"
+        "box-shadow:0 10px 28px rgba(0,0,0,.45)!important;"
         "font-family:'Helvetica Neue',Helvetica,Arial,sans-serif!important;"
         "opacity:0!important;visibility:hidden!important;pointer-events:none!important;"
-        "transition:opacity .15s ease!important;display:block!important;box-sizing:border-box!important;}"
+        "transition:opacity .15s ease!important;display:block!important;}"
         "#nfsu2-vol-osd.nfsu2-vol-show{opacity:1!important;visibility:visible!important;}"
-        "#nfsu2-vol-osd .nfsu2-vol-row{display:flex!important;align-items:center!important;gap:8px!important;"
-        "justify-content:flex-end!important;margin-bottom:6px!important;}"
-        "#nfsu2-vol-osd .nfsu2-vol-icon{width:16px!important;height:16px!important;object-fit:contain!important;"
-        "flex:0 0 auto!important;display:none!important;}"
-        "#nfsu2-vol-osd .nfsu2-vol-icon.nfsu2-vol-icon-on{display:block!important;}"
-        "#nfsu2-vol-osd .nfsu2-vol-pct{font-size:22px!important;font-weight:700!important;"
+        "#nfsu2-vol-osd .nfsu2-vol-label{font-size:11px!important;letter-spacing:.16em!important;"
+        "text-transform:uppercase!important;font-style:italic!important;font-weight:700!important;"
+        "color:#c8c8c8!important;text-align:right!important;margin:0 0 6px!important;}"
+        "#nfsu2-vol-osd .nfsu2-vol-pct{font-size:26px!important;font-weight:700!important;"
         "font-style:italic!important;line-height:1!important;letter-spacing:.02em!important;"
-        "color:#c8f088!important;text-align:right!important;}"
-        "#nfsu2-vol-osd .nfsu2-vol-label{font-size:10px!important;letter-spacing:.14em!important;"
-        "text-transform:uppercase!important;font-style:italic!important;color:#9a9a9a!important;"
-        "text-align:right!important;margin-bottom:4px!important;}"
-        "#nfsu2-vol-osd .nfsu2-vol-track{height:4px!important;border-radius:2px!important;"
-        "background:rgba(255,255,255,.12)!important;overflow:hidden!important;}"
-        "#nfsu2-vol-osd .nfsu2-vol-fill{height:100%!important;width:0%!important;background:#c8f088!important;"
-        "border-radius:2px!important;transition:width .1s ease!important;}"
+        "color:#c8ff00!important;text-align:right!important;margin:0 0 10px!important;}"
+        "#nfsu2-vol-osd .nfsu2-vol-track{display:block!important;height:12px!important;"
+        "width:100%!important;border-radius:999px!important;overflow:hidden!important;"
+        "background:rgba(255,255,255,.2)!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)!important;}"
+        "#nfsu2-vol-osd .nfsu2-vol-fill{display:block!important;height:100%!important;width:0%!important;"
+        "background:#c8ff00!important;border-radius:999px!important;}"
     )
 
 
-def volume_osd_js(uris: Optional[Dict[str, str]] = None) -> str:
-    """Small top-right % + bar; optional skin icons."""
+def volume_osd_js(uris: Optional[Dict[str, str]] = None, text: Optional[Dict[str, str]] = None) -> str:
+    """Top-right rounded track + fill. Inline styles so the canvas cannot hide it."""
     uris = uris or {}
+    text = text or {}
     payload = json.dumps(uris, ensure_ascii=True)
+    words = json.dumps(
+        {
+            "volume": text.get("volume") or "Volume",
+            "mute": text.get("mute") or "Mute",
+        },
+        ensure_ascii=True,
+    )
     return (
         "window.__nfsu2SkinVol = "
         + payload
+        + ";\nwindow.__nfsu2VolWords = "
+        + words
         + r""";
     window.__nfsu2ShowVolume = function (pct, muted) {
       try {
         var p = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
         var m = !!muted;
-        var assets = window.__nfsu2SkinVol || {};
+        var words = window.__nfsu2VolWords || {};
+        var volWord = words.volume || 'Volume';
+        var muteWord = words.mute || 'Mute';
         var el = document.getElementById('nfsu2-vol-osd');
         if (!el) {
           el = document.createElement('div');
           el.id = 'nfsu2-vol-osd';
+          (document.documentElement || document.body).appendChild(el);
+        }
+        if (!el.querySelector('#nfsu2-vol-track')) {
+          el.textContent = '';
           el.innerHTML = ''
             + '<div class="nfsu2-vol-label" id="nfsu2-vol-label"></div>'
-            + '<div class="nfsu2-vol-row">'
-            +   '<img class="nfsu2-vol-icon" id="nfsu2-vol-icon" alt="" />'
-            +   '<div class="nfsu2-vol-pct" id="nfsu2-vol-pct"></div>'
-            + '</div>'
-            + '<div class="nfsu2-vol-track"><div class="nfsu2-vol-fill" id="nfsu2-vol-fill"></div></div>';
-          (document.documentElement || document.body).appendChild(el);
+            + '<div class="nfsu2-vol-pct" id="nfsu2-vol-pct"></div>'
+            + '<div class="nfsu2-vol-track" id="nfsu2-vol-track">'
+            +   '<div class="nfsu2-vol-fill" id="nfsu2-vol-fill"></div>'
+            + '</div>';
         }
         var label = document.getElementById('nfsu2-vol-label');
         var pctEl = document.getElementById('nfsu2-vol-pct');
+        var track = document.getElementById('nfsu2-vol-track');
         var fill = document.getElementById('nfsu2-vol-fill');
-        var icon = document.getElementById('nfsu2-vol-icon');
-        if (label) label.textContent = m ? 'Mute' : 'Volume';
-        if (pctEl) pctEl.textContent = m ? 'MUTE' : (String(p) + '%');
-        if (fill) fill.style.width = (m ? 0 : p) + '%';
-        if (icon) {
-          var ik = m ? 'mute' : (p > 66 ? 'volume' : (p > 33 ? 'volume2' : 'volume1'));
-          var src = assets[ik] || assets.mute || '';
-          if (src) {
-            icon.src = src;
-            icon.classList.add('nfsu2-vol-icon-on');
-          } else {
-            icon.classList.remove('nfsu2-vol-icon-on');
-          }
-        }
-        el.classList.add('nfsu2-vol-show');
-        // Inline !important — stylesheet opacity:0 and the game canvas layer
-        // were hiding the OSD on LibreELEC (Kodi is not running, so no skin OSD).
+        if (label) label.textContent = m ? muteWord : volWord;
+        if (pctEl) pctEl.textContent = String(p) + '%';
         var pin = function (node, prop, value) {
-          try { node.style.setProperty(prop, value, 'important'); } catch (eP) {}
+          try { if (node) node.style.setProperty(prop, value, 'important'); } catch (eP) {}
         };
         pin(el, 'display', 'block');
         pin(el, 'visibility', 'visible');
         pin(el, 'opacity', '1');
         pin(el, 'position', 'fixed');
-        pin(el, 'top', '28px');
-        pin(el, 'right', '28px');
+        pin(el, 'top', '22px');
+        pin(el, 'right', '22px');
         pin(el, 'left', 'auto');
         pin(el, 'bottom', 'auto');
         pin(el, 'transform', 'none');
         pin(el, 'z-index', '2147483647');
-        pin(el, 'width', '156px');
-        pin(el, 'min-width', '0');
-        pin(el, 'padding', '8px 12px 10px');
-        pin(el, 'background', 'rgba(8,8,8,.94)');
-        pin(el, 'color', '#c8f088');
-        pin(el, 'border', '1px solid rgba(200,240,136,.75)');
-        pin(el, 'border-radius', '4px');
+        pin(el, 'width', '228px');
+        pin(el, 'min-width', '228px');
+        pin(el, 'max-width', '228px');
+        pin(el, 'padding', '12px 14px 14px');
+        pin(el, 'box-sizing', 'border-box');
+        pin(el, 'background', 'rgba(8,8,8,.92)');
+        pin(el, 'color', '#ffffff');
+        pin(el, 'border', '1px solid rgba(200,255,136,.7)');
+        pin(el, 'border-radius', '18px');
+        pin(el, 'box-shadow', '0 10px 28px rgba(0,0,0,.45)');
         pin(el, 'text-align', 'right');
         pin(el, 'pointer-events', 'none');
         pin(el, 'font-family', 'Helvetica, Arial, sans-serif');
+        pin(el, 'overflow', 'visible');
+        if (label) {
+          pin(label, 'display', 'block');
+          pin(label, 'opacity', '1');
+          pin(label, 'visibility', 'visible');
+          pin(label, 'color', m ? '#ffb4b4' : '#d0d0d0');
+          pin(label, 'font-size', '11px');
+          pin(label, 'font-weight', '700');
+          pin(label, 'font-style', 'italic');
+          pin(label, 'letter-spacing', '.16em');
+          pin(label, 'text-transform', 'uppercase');
+          pin(label, 'text-align', 'right');
+          pin(label, 'margin', '0 0 6px');
+          pin(label, 'line-height', '1.2');
+        }
         if (pctEl) {
-          pin(pctEl, 'color', '#c8f088');
-          pin(pctEl, 'font-size', '22px');
+          pin(pctEl, 'display', 'block');
+          pin(pctEl, 'opacity', '1');
+          pin(pctEl, 'visibility', 'visible');
+          pin(pctEl, 'color', m ? '#9a9a9a' : '#c8ff00');
+          pin(pctEl, 'font-size', '26px');
           pin(pctEl, 'font-weight', '700');
           pin(pctEl, 'font-style', 'italic');
           pin(pctEl, 'line-height', '1');
-          pin(pctEl, 'opacity', '1');
-          pin(pctEl, 'visibility', 'visible');
+          pin(pctEl, 'text-align', 'right');
+          pin(pctEl, 'margin', '0 0 10px');
         }
-        if (label) {
-          pin(label, 'color', '#d0d0d0');
-          pin(label, 'font-size', '10px');
-          pin(label, 'opacity', '1');
-          pin(label, 'visibility', 'visible');
+        if (track) {
+          pin(track, 'display', 'block');
+          pin(track, 'visibility', 'visible');
+          pin(track, 'opacity', '1');
+          pin(track, 'height', '12px');
+          pin(track, 'width', '100%');
+          pin(track, 'min-height', '12px');
+          pin(track, 'border-radius', '999px');
+          pin(track, 'overflow', 'hidden');
+          pin(track, 'background', 'rgba(255,255,255,.22)');
+          pin(track, 'box-shadow', 'inset 0 0 0 1px rgba(255,255,255,.12)');
+          pin(track, 'position', 'relative');
         }
         if (fill) {
-          pin(fill, 'background', '#c8f088');
-          pin(fill, 'height', '4px');
           pin(fill, 'display', 'block');
+          pin(fill, 'visibility', 'visible');
+          pin(fill, 'opacity', '1');
+          pin(fill, 'height', '100%');
+          pin(fill, 'min-height', '12px');
+          pin(fill, 'width', (m ? 0 : p) + '%');
+          pin(fill, 'background', '#c8ff00');
+          pin(fill, 'border-radius', '999px');
+          pin(fill, 'box-shadow', 'none');
         }
+        el.classList.add('nfsu2-vol-show');
         try {
           var root = document.documentElement || document.body;
           if (el.parentNode !== root) root.appendChild(el);
@@ -456,7 +530,7 @@ def volume_osd_js(uris: Optional[Dict[str, str]] = None) -> str:
             el.style.setProperty('opacity', '0', 'important');
             el.style.setProperty('visibility', 'hidden', 'important');
           } catch (e) {}
-        }, 2200);
+        }, 2000);
       } catch (e) {}
     };
 """
@@ -464,22 +538,31 @@ def volume_osd_js(uris: Optional[Dict[str, str]] = None) -> str:
 
 
 def inject_overlay_js() -> str:
-    """CSS + UG2 exit + reliable volume OSD (light skin icons)."""
+    """CSS + exit prompt + volume bar. Strings follow the Kodi language."""
     try:
         uris = ensure_volume_icons()
     except Exception as exc:
         _log(f"volume icons: {exc}")
         uris = {}
+    text = _overlay_text()
     css = json.dumps(ug2_overlay_css())
+    i18n = ""
+    try:
+        from . import langutil
+
+        i18n = langutil.overlay_i18n_js() + "\n"
+    except Exception:
+        i18n = ""
     return (
         "(function(){\n"
-        "try {\n"
+        + i18n
+        + "try {\n"
         "  var st = document.getElementById('nfsu2-ug2-osd-css');\n"
         "  if (!st) { st = document.createElement('style'); st.id = 'nfsu2-ug2-osd-css';\n"
         "    (document.documentElement||document.head).appendChild(st); }\n"
         f"  st.textContent = {css};\n"
         "} catch (e) {}\n"
-        + ug2_exit_modal_js()
-        + volume_osd_js(uris)
+        + ug2_exit_modal_js(text)
+        + volume_osd_js(uris, text)
         + "\n})();"
     )

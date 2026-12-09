@@ -19,7 +19,7 @@ import xbmc
 
 
 def _http_json(url: str, timeout: float = 5.0) -> Any:
-    req = Request(url, headers={"User-Agent": "plugin.program.nfsu2/1.8.3"})
+    req = Request(url, headers={"User-Agent": "plugin.program.nfsu2/1.8.4"})
     with urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
@@ -355,6 +355,13 @@ _INJECT_JS = r"""
 (async (iniText, autoPlay, cloudSeed, kodiVol) => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const notes = [];
+  const _tr = (key, fb) => {
+    try {
+      const pack = window.__nfsu2I18n || {};
+      if (pack[key]) return pack[key];
+    } catch (e) {}
+    return fb;
+  };
 
   const forceUnmuteAudio = async () => {
     // Gain follows Kodi volume (injected as 4th arg kodiVol); never force 100%
@@ -577,7 +584,7 @@ _INJECT_JS = r"""
     document.documentElement.classList.add('nfsu2-gameonly');
     try {
       if (!ingame && !window.__nfsu2SplashFading && window.__nfsu2Hud) {
-        window.__nfsu2Hud('Loading', 'load');
+        window.__nfsu2Hud(_tr('loading', 'Loading'), 'load');
       }
     } catch (e) {}
     if (!window.__nfsu2LandingExitHook) {
@@ -609,7 +616,7 @@ _INJECT_JS = r"""
       let live = false;
       try { live = !!(window.__nfsu2FreeroamLive && window.__nfsu2FreeroamLive()); } catch (e) {}
       if (!live && !window.__nfsu2ForceFade && !window.__nfsu2RealGame) {
-        try { if (window.__nfsu2Hud) window.__nfsu2Hud('Loading', 'load'); } catch (e) {}
+        try { if (window.__nfsu2Hud) window.__nfsu2Hud(_tr('loading', 'Loading'), 'load'); } catch (e) {}
         return;
       }
       document.documentElement.classList.add('nfsu2-ingame');
@@ -668,13 +675,13 @@ _INJECT_JS = r"""
               // One soft lobby hide — do not keep nuking (kills game menus)
             } else if (window.__nfsu2LoggedIn) {
               hideSiteChrome(false);
-              try { if (window.__nfsu2Hud) window.__nfsu2Hud('Loading', 'load'); } catch (e) {}
+              try { if (window.__nfsu2Hud) window.__nfsu2Hud(_tr('loading', 'Loading'), 'load'); } catch (e) {}
             } else {
               hideSiteChrome(false);
             }
           } else if (!window.__nfsu2SplashFading && !window.__nfsu2RealGame) {
             hideSiteChrome(false);
-            try { if (window.__nfsu2Hud) window.__nfsu2Hud('Loading', 'load'); } catch (e) {}
+            try { if (window.__nfsu2Hud) window.__nfsu2Hud(_tr('loading', 'Loading'), 'load'); } catch (e) {}
           }
           // After freeroam, dismissBlockers used to close #menu (its text matches
           // "graphics" / "cloud" / "close") about a second after Home opened it.
@@ -809,7 +816,7 @@ _INJECT_JS = r"""
   };
 
   const recoverFromFailedStart = async () => {
-    showHud('Ponawiam start gry…', 'load');
+    showHud(_tr('retryGame', 'Retrying game start…'), 'load');
     dismissBlockers();
     // Open in-game menu offline path if lobby wait failed
     try {
@@ -925,7 +932,7 @@ _INJECT_JS = r"""
     notes.push(g);
     if (g !== 'gpu-ok') {
       hideSiteChrome(false);
-      showHud('WebGPU / Graphics niedostępne', 'load');
+      showHud(_tr('webgpuGraphics', 'WebGPU / Graphics unavailable'), 'load');
       return 'gpu-adapter-fail';
     }
     for (let i = 0; i < 50; i++) {
@@ -1352,7 +1359,7 @@ _INJECT_JS = r"""
     let lastSubmit = 0;
     while (Date.now() < vaultDeadline) {
       hideSiteChrome(false);
-      showHud('Cloud login…', 'load');
+      showHud(_tr('cloudLogin', 'Cloud login…'), 'load');
       acceptAnyCloudConfirm();
       clickConfirmOk();
 
@@ -1464,8 +1471,8 @@ _INJECT_JS = r"""
   //    save and can block / conflict with cloud Load, wiping mods).
   // 2) THEN overlay only Kodi prefs onto the cloud settings.ini (keep all mod keys).
   hideSiteChrome(false);
-  showHud('Loading', 'load');
-  try { if (window.__nfsu2Hud) window.__nfsu2Hud('Loading', 'load'); } catch (e) {}
+  showHud(_tr('loading', 'Loading'), 'load');
+  try { if (window.__nfsu2Hud) window.__nfsu2Hud(_tr('loading', 'Loading'), 'load'); } catch (e) {}
   // Plugin UI substitutes lobby — keep opaque splash; never let site chrome show
   try {
     document.documentElement.classList.add('nfsu2-gameonly', 'nfsu2-cover');
@@ -1483,10 +1490,10 @@ _INJECT_JS = r"""
   if (state === 'gpu-adapter-fail' || (siteGraphicsBlocked() && !window.__nfsu2GpuAdapterOk)) {
     // Keep splash — never uncover lobby Graphics / Not ready banner
     hideSiteChrome(false);
-    showHud('WebGPU niedostępne na tym urządzeniu', 'err');
+    showHud(_tr('webgpuDevice', 'WebGPU is not available on this device'), 'err');
     return notes.concat(['gpu-adapter-fail', 'Graphics/WebGPU Not ready', 'bootstrapped']).join('|');
   }
-  showHud('Cloud login…', 'load');
+  showHud(_tr('cloudLogin', 'Cloud login…'), 'load');
 
   notes.push(await applyCloudSeed(typeof cloudSeed !== 'undefined' ? cloudSeed : ''));
 
@@ -1588,7 +1595,7 @@ _INJECT_JS = r"""
           try { live = !!(window.__nfsu2FreeroamLive && window.__nfsu2FreeroamLive()); } catch (e) {}
           if (!live) {
             hideSiteChrome(false);
-            showHud('Loading', 'load');
+            showHud(_tr('loading', 'Loading'), 'load');
             return;
           }
           hideSiteChrome(true);
@@ -1601,7 +1608,7 @@ _INJECT_JS = r"""
         }
         const st = ((document.querySelector('#status') || {}).textContent || '');
         if (/did not start|not ready|waiting|offline|cloud/i.test(st)) {
-          showHud(st || 'Ponawiam start…', 'load');
+          showHud(st || _tr('retryStart', 'Retrying start…'), 'load');
           dismissBlockers();
           recoverFromFailedStart();
         } else {
@@ -1617,7 +1624,7 @@ _INJECT_JS = r"""
   for (let i = 0; i < 25; i++) {
     dismissBlockers();
     forcePlayEnabled();
-    showHud('Start freeroam…', 'load');
+    showHud(_tr('startFreeroam', 'Starting freeroam…'), 'load');
     hit = await clickPlay();
     if (hit) {
       window.__nfsu2PlayClicked = true;
@@ -1633,7 +1640,7 @@ _INJECT_JS = r"""
   // Cover site chrome but do NOT fade splash yet (enterGameOnlyMode may try)
   notes.push(enterGameOnlyMode(false));
   if (!hit) {
-    const err = captureSiteError() || 'Nie udało się wcisnąć Play';
+    const err = captureSiteError() || _tr('playFailed', 'Could not press Play');
     showHud(err, 'err');
     notes.push('site-err:' + err.slice(0, 200));
     // Still leave background starter running — Python poll may catch late canvas
@@ -1646,7 +1653,7 @@ _INJECT_JS = r"""
   if (!hasCanvas) {
     const err = captureSiteError();
     if (err) notes.push('status-early:' + err.slice(0, 160));
-    showHud(err || 'Czekam na start gry…', 'load');
+    showHud(err || _tr('waitingStart', 'Waiting for the game to start…'), 'load');
     await recoverFromFailedStart();
     hasCanvas = await waitForCanvas(8000);
   }
@@ -1664,7 +1671,7 @@ _INJECT_JS = r"""
   let live = false;
   for (let i = 0; i < 55; i++) {
     hideSiteChrome(false);
-    showHud(window.__nfsu2LoggedIn ? 'Loading' : 'Cloud login…', 'load');
+    showHud(window.__nfsu2LoggedIn ? _tr('loading', 'Loading') : _tr('cloudLogin', 'Cloud login…'), 'load');
     try {
       if (window.__nfsu2FreeroamLive && window.__nfsu2FreeroamLive()) { live = true; break; }
     } catch (e) {}
@@ -1689,7 +1696,7 @@ _INJECT_JS = r"""
   } else {
     // Stay covered — better Loading forever than lobby flash
     hideSiteChrome(false);
-    showHud('Loading', 'load');
+    showHud(_tr('loading', 'Loading'), 'load');
     notes.push('pending-freeroam|loggedIn:' + !!window.__nfsu2LoggedIn + '|canvas:' + !!hasCanvas);
   }
   return notes.concat(['play', 'bootstrapped']).join('|');
@@ -1775,7 +1782,7 @@ _GAME_PROBE_JS = r"""
 _RECOVER_JS = r"""
 (async () => {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  try { if (window.__nfsu2Hud) window.__nfsu2Hud('Ponawiam start gry…', 'load'); } catch (e) {}
+  try { if (window.__nfsu2Hud) window.__nfsu2Hud((window.__nfsu2I18n&&window.__nfsu2I18n.retryGame)||'Retrying game start…', 'load'); } catch (e) {}
   const dismiss = () => {
     try {
       document.querySelectorAll('dialog[open]').forEach((d) => {
@@ -2141,7 +2148,7 @@ def dismiss_chrome_noise(session: CDPSession) -> None:
                   cs.id = 'nfsu2-cursor-hide';
                   (document.documentElement||document.head).appendChild(cs);
                 }
-                cs.setAttribute('data-ver', '1.8.3');
+                cs.setAttribute('data-ver', '1.8.4');
                 cs.textContent = 'html,body{overflow:hidden!important;scrollbar-width:none!important;'
                   + '-ms-overflow-style:none!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGD4DwABBAEAgLvRWwAAAABJRU5ErkJggg==) 0 0!important;}'
                   + 'html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{'
@@ -2232,6 +2239,86 @@ def _pad_map_js() -> str:
         )
 
 
+def _overlay_i18n() -> dict:
+    try:
+        from . import langutil
+
+        return langutil.overlay_i18n()
+    except Exception:
+        return {}
+
+
+def _prepaint_cover_js() -> str:
+    """Synchronous opaque cover. Registered alone so it runs before the site paints.
+
+    The full splash script is large; Chrome can paint nfsu2.xyz while that script
+    is still compiling. This one only mounts a black cover + loader shell and
+    holds it until the real splash sets __nfsu2SplashCommitted.
+    """
+    pack = _overlay_i18n()
+    loading = json.dumps(pack.get("loading") or "Loading", ensure_ascii=True)
+    try:
+        from . import langutil
+
+        prelude = langutil.overlay_i18n_js()
+    except Exception:
+        prelude = "window.__nfsu2I18n=window.__nfsu2I18n||{};"
+    return prelude + """
+(function(){
+  try {
+    var html = document.documentElement;
+    if (!html) return;
+    var LOADING = """ + loading + """;
+    var paint = function(){
+      try {
+        if (window.__nfsu2RealGame || window.__nfsu2SplashFading) return;
+        html.classList.add('nfsu2-cover','nfsu2-gameonly');
+        try { html.style.setProperty('background','#000','important'); } catch (eB) { html.style.background = '#000'; }
+        var bo = document.getElementById('nfsu2-blackout');
+        if (!bo) {
+          bo = document.createElement('div');
+          bo.id = 'nfsu2-blackout';
+          html.appendChild(bo);
+        }
+        bo.style.cssText = 'position:fixed;inset:0;z-index:2147483645;display:block;background:#000;opacity:1;visibility:visible;pointer-events:none;';
+        var sp = document.getElementById('nfsu2-splash');
+        if (!sp) {
+          sp = document.createElement('div');
+          sp.id = 'nfsu2-splash';
+          sp.innerHTML = '<div class="nfsu2-splash-inner"><div class="nfsu2-loading"></div></div>';
+          html.appendChild(sp);
+        }
+        var ld = sp.querySelector('.nfsu2-loading');
+        if (ld && !ld.textContent) ld.textContent = LOADING;
+        var committed = !!(window.__nfsu2SplashCommitted && sp.getAttribute('data-nfsu2-full') === '1');
+        if (!committed) {
+          sp.style.cssText = 'position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;background:#000;opacity:1;visibility:visible;pointer-events:all;';
+          try { if (bo.parentNode) html.appendChild(bo); } catch (e0) {}
+          try { if (sp.parentNode) html.appendChild(sp); } catch (e1) {}
+        }
+      } catch (eP) {}
+    };
+    window.__nfsu2PrepaintCover = paint;
+    paint();
+    if (!window.__nfsu2CoverPin) {
+      var n = 0;
+      window.__nfsu2CoverPin = setInterval(function(){
+        n += 1;
+        try {
+          if (window.__nfsu2RealGame || window.__nfsu2SplashFading || window.__nfsu2SplashCommitted || n > 40) {
+            clearInterval(window.__nfsu2CoverPin);
+            window.__nfsu2CoverPin = null;
+            return;
+          }
+          paint();
+        } catch (eI) {}
+      }, 80);
+    }
+  } catch (e) {}
+})();
+"""
+
+
 def _early_hide_js() -> str:
     """Pre-paint hide + logo Loading splash + skin volume / UG2 exit overlays."""
     logo = json.dumps(_splash_logo_data_uri())
@@ -2247,6 +2334,10 @@ def _early_hide_js() -> str:
 (function () {
   try {
     var LOGO = """ + logo + r""";
+    var _tr = function (k, fb) {
+      try { var v = (window.__nfsu2I18n || {})[k]; if (v) return v; } catch (eT) {}
+      return fb;
+    };
     try { window.__nfsu2PadMap = """ + pad_map + r"""; } catch (eM) {}
     // Marketing lobby only. NEVER #settings / #sec-* / dialogs — freeroam menus live there.
     var LOBBY_HIDE = '#page-nav,#app>.side,nav.page-nav,#cards,#players,#news,#home,#lang-pick,'
@@ -2349,7 +2440,7 @@ def _early_hide_js() -> str:
       + '@keyframes nfsu2pulse{0%,100%{opacity:.35}50%{opacity:1}}'
       + '#nfsu2-exit-modal{z-index:2147483647!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGD4DwABBAEAgLvRWwAAAABJRU5ErkJggg==) 0 0!important;}'
 
-    var COVER_CSS_VER = '1.8.3-overlay';
+    var COVER_CSS_VER = '1.8.4-cover';
     var ensureCoverCss = function () {
       try {
         var st = document.getElementById('nfsu2-early-hide');
@@ -2397,7 +2488,7 @@ def _early_hide_js() -> str:
         }
         mount(bo);
         var sp = document.getElementById('nfsu2-splash');
-        if (sp && window.__nfsu2SplashReady) {
+        if (sp && window.__nfsu2SplashReady && sp.getAttribute('data-nfsu2-full') === '1') {
           mount(sp);
           // Remount order: blackout under splash so no chrome peeks through gaps
           try { if (bo.parentNode === html) html.appendChild(bo); } catch (eOrd0) {}
@@ -2410,14 +2501,21 @@ def _early_hide_js() -> str:
               + 'pointer-events:all;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGD4DwABBAEAgLvRWwAAAABJRU5ErkJggg==) 0 0;overflow:hidden;font-family:Helvetica,Arial,sans-serif';
             bo.style.cssText = 'position:fixed;inset:0;z-index:2147483645;display:block;background:#000;'
               + 'opacity:1;visibility:visible;pointer-events:none;overflow:hidden;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGD4DwABBAEAgLvRWwAAAABJRU5ErkJggg==) 0 0';
-            var ld = sp.querySelector('.nfsu2-loading');
-            if (ld) ld.textContent = ld.textContent || 'Loading';
+            var ldKeep = sp.querySelector('.nfsu2-loading');
+            if (ldKeep) {
+              var wantLd = _tr('loading', 'Loading');
+              if (!ldKeep.textContent || ldKeep.textContent === 'Loading') ldKeep.textContent = wantLd;
+            }
+            window.__nfsu2SplashCommitted = true;
           }
           return;
         }
         if (!sp) {
           sp = document.createElement('div');
           sp.id = 'nfsu2-splash';
+        }
+        if (sp.getAttribute('data-nfsu2-full') !== '1') {
+          try { while (sp.firstChild) sp.removeChild(sp.firstChild); } catch (eClr) {}
           var inner = document.createElement('div');
           inner.className = 'nfsu2-splash-inner';
           if (LOGO) {
@@ -2438,9 +2536,10 @@ def _early_hide_js() -> str:
           inner.appendChild(tag);
           var ld = document.createElement('div');
           ld.className = 'nfsu2-loading';
-          ld.textContent = 'Loading';
+          ld.textContent = _tr('loading', 'Loading');
           inner.appendChild(ld);
           sp.appendChild(inner);
+          sp.setAttribute('data-nfsu2-full', '1');
         }
         // Inline styles first — CSS sheet can lag a frame on soft GPU / SPA navigations
         bo.style.cssText = 'position:fixed;inset:0;z-index:2147483645;display:block;background:#000;'
@@ -2452,6 +2551,8 @@ def _early_hide_js() -> str:
         try { if (bo.parentNode === html) html.appendChild(bo); } catch (eOrd2) {}
         try { if (sp.parentNode === html) html.appendChild(sp); } catch (eOrd3) {}
         window.__nfsu2SplashReady = true;
+        window.__nfsu2SplashCommitted = true;
+        try { if (window.__nfsu2CoverPin) { clearInterval(window.__nfsu2CoverPin); window.__nfsu2CoverPin = null; } } catch (ePin) {}
       } catch (e) {}
     };
 
@@ -2545,6 +2646,9 @@ def _early_hide_js() -> str:
           return 'reentry-ingame';
         }
         document.documentElement.classList.add('nfsu2-gameonly', 'nfsu2-cover');
+        if (!window.__nfsu2SplashCommitted || !document.getElementById('nfsu2-splash')) {
+          try { ensureSplash(); } catch (eSp) {}
+        }
         try { window.__nfsu2NukeSiteChrome(); } catch (eN2) {}
         return 'reentry-cover';
       } catch (eR) {}
@@ -2738,7 +2842,7 @@ def _early_hide_js() -> str:
         ensureSplash();
         var ld = document.querySelector('#nfsu2-splash .nfsu2-loading');
         if (ld && kind !== 'err') {
-          ld.textContent = String(msg || 'Loading').slice(0, 48) || 'Loading';
+          ld.textContent = String(msg || _tr('loading', 'Loading')).slice(0, 80) || _tr('loading', 'Loading');
           return;
         }
         if (kind === 'err') {
@@ -2747,7 +2851,9 @@ def _early_hide_js() -> str:
             el = document.createElement('div');
             el.id = 'nfsu2-hud';
             el.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;pointer-events:none;background:rgba(0,0,0,.72);font-family:system-ui,sans-serif';
-            el.innerHTML = '<div style="max-width:560px;margin:24px;padding:28px 32px;border-radius:16px;background:rgba(18,22,34,.94);border:1px solid rgba(255,255,255,.12);color:#f4f6fb;text-align:center"><div id="nfsu2-hud-msg" style="font-size:22px;font-weight:600"></div><div style="margin-top:12px;opacity:.75">Zaraz powrót do Kodi…</div></div>';
+            el.innerHTML = '<div style="max-width:560px;margin:24px;padding:28px 32px;border-radius:16px;background:rgba(18,22,34,.94);border:1px solid rgba(255,255,255,.12);color:#f4f6fb;text-align:center"><div id="nfsu2-hud-msg" style="font-size:22px;font-weight:600"></div><div id="nfsu2-hud-back" style="margin-top:12px;opacity:.75"></div></div>';
+            var backEl = document.getElementById('nfsu2-hud-back');
+            if (backEl) backEl.textContent = _tr('backToKodi', 'Returning to Kodi…');
             (document.body || document.documentElement).appendChild(el);
           }
           el.style.display = 'flex';
@@ -2904,7 +3010,7 @@ def _early_hide_js() -> str:
   } catch (e) {}
 })();
 """
-    return core + "\n" + overlay
+    return _prepaint_cover_js() + "\n" + core + "\n" + overlay
 
 
 def _webgpu_compat_shim_js() -> str:
@@ -3020,6 +3126,7 @@ def _install_prepaint_scripts(session: CDPSession, ini_text: str, cloud_seed: st
     except Exception:
         pass
     for src in (
+        _prepaint_cover_js(),
         _webgpu_compat_shim_js(),
         _early_hide_js(),
         _ini_bootstrap_js(ini_text),
@@ -3274,7 +3381,7 @@ def _force_cursor_scrollbar_hide_js() -> str:
           cs.id = 'nfsu2-cursor-hide';
           (document.documentElement || document.head || document.body).appendChild(cs);
         }
-        cs.setAttribute('data-ver', '1.8.3');
+        cs.setAttribute('data-ver', '1.8.4');
         cs.textContent = [
           'html,body{overflow:hidden!important;scrollbar-width:none!important;',
           '-ms-overflow-style:none!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGD4DwABBAEAgLvRWwAAAABJRU5ErkJggg==) 0 0!important;}',
@@ -3761,12 +3868,14 @@ def inject_settings_and_play(
             if gpu_blocked or re.search(
                 r"not ready|graphics|gpu-adapter|vulkan", site_err, re.I
             ):
-                err_msg = (
-                    "WebGPU / Graphics niedostępne — Chromebook potrzebuje SwiftShader. "
-                    "Ustaw Desktop ANGLE=swiftshader i zaktualizuj runtime."
+                pack = _overlay_i18n()
+                err_msg = pack.get("webgpuSwift") or (
+                    "WebGPU / Graphics unavailable — this device needs SwiftShader. "
+                    "Set Desktop ANGLE=swiftshader and update the runtime."
                 )
             else:
-                err_msg = site_err or "Gra nie wystartowała"
+                pack = _overlay_i18n()
+                err_msg = site_err or pack.get("gameFailed") or "The game did not start"
             try:
                 # Keep cover; do not flash lobby Graphics list
                 _safe_evaluate(

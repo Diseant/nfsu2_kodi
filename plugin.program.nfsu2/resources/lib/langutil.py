@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import json
+import os
 from typing import Dict, List, Optional, Tuple
 
 import xbmc
@@ -257,3 +259,67 @@ def ensure_game_language(*, force: bool = False) -> str:
 def plugin_is_polish() -> bool:
     """True when Kodi / addon UI should prefer Polish fallbacks."""
     return kodi_lang_prefix() == "pl"
+
+
+# Chrome overlay + loader copy. Keys are injected into the page; values come
+# from the addon catalog so LibreELEC (Kodi already quit) still matches the UI language.
+OVERLAY_STRINGS: Dict[str, Tuple[int, str]] = {
+    "loading": (30300, "Loading"),
+    "volume": (30301, "Volume"),
+    "mute": (30254, "Mute"),
+    "exitTitle": (30303, "Exit to Kodi?"),
+    "exitSub": (30304, "The game will close. Cloud progress stays on your account."),
+    "exitYes": (30305, "Yes · Exit"),
+    "exitNo": (30306, "No · Back"),
+    "exitHint": (
+        30307,
+        "Menu: Home · Exit to Kodi: Home again, or Back in the menu then OK · hold Home",
+    ),
+    "backToKodi": (30308, "Returning to Kodi…"),
+    "cloudLogin": (30309, "Cloud login…"),
+    "startFreeroam": (30310, "Starting freeroam…"),
+    "retryStart": (30311, "Retrying start…"),
+    "waitingStart": (30312, "Waiting for the game to start…"),
+    "playFailed": (30313, "Could not press Play"),
+    "webgpuDevice": (30314, "WebGPU is not available on this device"),
+    "freeRoam": (30315, "free roam"),
+    "online": (30316, "Online"),
+    "seed": (30317, "Seed"),
+    "webgpuGraphics": (30318, "WebGPU / Graphics unavailable"),
+    "retryGame": (30319, "Retrying game start…"),
+    "webgpuSwift": (
+        30320,
+        "WebGPU / Graphics unavailable — this device needs SwiftShader. Set Desktop ANGLE=swiftshader and update the runtime.",
+    ),
+    "gameFailed": (30321, "The game did not start"),
+}
+
+
+def overlay_i18n() -> Dict[str, str]:
+    """Translated chrome strings for splash, volume OSD, and the exit prompt."""
+    out: Dict[str, str] = {}
+    for key, (sid, fallback) in OVERLAY_STRINGS.items():
+        text = _L(sid, fallback)
+        out[key] = text or fallback
+    return out
+
+
+def overlay_i18n_js() -> str:
+    """Assign window.__nfsu2I18n (ASCII-safe) for page scripts."""
+    payload = json.dumps(overlay_i18n(), ensure_ascii=True)
+    return "window.__nfsu2I18n=Object.assign(window.__nfsu2I18n||{}, " + payload + ");"
+
+
+def write_kodi_locale_marker() -> str:
+    """Save the UI language so the DRM worker can read strings.po after Kodi quits."""
+    prefix = kodi_lang_prefix() or "en"
+    try:
+        from . import engine as engine_mod
+
+        path = os.path.join(engine_mod.engine_dir(), "kodi_locale.txt")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(prefix + "\n")
+    except Exception as exc:
+        xbmc.log(f"[nfsu2] locale marker: {exc}", xbmc.LOGDEBUG)
+    return prefix

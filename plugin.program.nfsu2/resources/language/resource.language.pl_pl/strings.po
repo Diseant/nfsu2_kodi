@@ -489,7 +489,7 @@ msgstr "Menu odświeżone ze strony"
 
 msgctxt "#30279"
 msgid "[B][I]Online now[/I][/B]"
-msgstr "[B][I]Online teraz[/I][/B]"
+msgstr "[B][I]Online teraz  [/I][/B]"
 
 msgctxt "#30280"
 msgid "Game port"
@@ -517,4 +517,104 @@ msgstr "Język gry zgodny z językiem Kodi"
 
 msgctxt "#30286"
 msgid "[I]← → tabs · ↑↓ list · OK = cycle / edit · Play = freeroam[/I]"
-msgstr "[I]← → zakładki · ↑↓ lista · OK = cykl / edycja · Graj = freeroam[/I]"
+msgstr "[I]← → zakładki · ↑↓ lista · OK = cykl / edycja · Graj = freeroam  [/I]"
+
+msgctxt "#30300"
+msgid "Loading"
+msgstr "Ładowanie"
+
+msgctxt "#30301"
+msgid "Volume"
+msgstr "Głośność"
+
+msgctxt "#30303"
+msgid "Exit to Kodi?"
+msgstr "Wyjść do Kodi?"
+
+msgctxt "#30304"
+msgid "The game will close. Cloud progress stays on your account."
+msgstr "Gra zostanie zamknięta. Postęp Cloud pozostaje na koncie."
+
+msgctxt "#30305"
+msgid "Yes · Exit"
+msgstr "Tak · Wyjdź"
+
+msgctxt "#30306"
+msgid "No · Back"
+msgstr "Nie · Wróć"
+
+msgctxt "#30307"
+msgid "Menu: Home · Exit to Kodi: Home again, or Back in the menu then OK · hold Home"
+msgstr "Menu: Home · Wyjście do Kodi: Home ponownie albo Back w menu, potem OK · przytrzymaj Home"
+
+msgctxt "#30308"
+msgid "Returning to Kodi…"
+msgstr "Zaraz powrót do Kodi…"
+
+msgctxt "#30309"
+msgid "Cloud login…"
+msgstr "Logowanie Cloud…"
+
+msgctxt "#30310"
+msgid "Starting freeroam…"
+msgstr "Start freeroam…"
+
+msgctxt "#30311"
+msgid "Retrying start…"
+msgstr "Ponawiam start…"
+
+msgctxt "#30312"
+msgid "Waiting for the game to start…"
+msgstr "Czekam na start gry…"
+
+msgctxt "#30313"
+msgid "Could not press Play"
+msgstr "Nie udało się wcisnąć Play"
+
+msgctxt "#30314"
+msgid "WebGPU is not available on this device"
+msgstr "WebGPU niedostępne na tym urządzeniu"
+
+msgctxt "#30315"
+msgid "free roam"
+msgstr "swobodna jazda"
+
+msgctxt "#30316"
+msgid "Online"
+msgstr "online"
+
+msgctxt "#30317"
+msgid "Seed"
+msgstr "Seed"
+
+msgctxt "#30318"
+msgid "WebGPU / Graphics unavailable"
+msgstr "WebGPU / grafika niedostępne"
+
+msgctxt "#30319"
+msgid "Retrying game start…"
+msgstr "Ponawiam start gry…"
+
+msgctxt "#30320"
+msgid "WebGPU / Graphics unavailable — this device needs SwiftShader. Set Desktop ANGLE=swiftshader and update the runtime."
+msgstr "WebGPU / grafika niedostępne — to urządzenie potrzebuje SwiftShader. Ustaw Desktop ANGLE=swiftshader i zaktualizuj runtime."
+
+msgctxt "#30321"
+msgid "The game did not start"
+msgstr "Gra nie wystartowała"
+
+msgctxt "#30322"
+msgid "Freeroam did not start (inject timeout)."
+msgstr "Freeroam nie wystartował (timeout inject)."
+
+msgctxt "#30323"
+msgid "The browser hung while starting (Chromebook / SwiftShader).\nChrome was stopped — try again, or use Install / update runtime."
+msgstr "Przeglądarka zawiesiła się przy starcie (Chromebook / SwiftShader).\nZabito proces Chrome — spróbuj ponownie lub użyj «Install / update runtime»."
+
+msgctxt "#30324"
+msgid "The game did not start on this Chromebook / MX.\n\nThe plugin replaces the site lobby — you should not see nfsu2.xyz.\nIf Chrome hangs: set Desktop ANGLE to swiftshader, update the runtime, then Play again.\n\nDetails: {0}"
+msgstr "Gra nie wystartowała na Chromebooku / MX.\n\nWtyczka zastępuje lobby strony — nie powinieneś widzieć nfsu2.xyz.\nJeśli Chrome się zawiesza: ustaw Desktop ANGLE na swiftshader, zaktualizuj runtime i uruchom Graj ponownie.\n\nSzczegóły: {0}"
+
+msgctxt "#30325"
+msgid "Game start failed:\n"
+msgstr "Start gry nieudany:\n"

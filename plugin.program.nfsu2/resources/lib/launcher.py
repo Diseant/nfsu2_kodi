@@ -913,14 +913,17 @@ def launch_site_inplace(
                     if not inject_error:
                         inject_error.append(
                             inject_state.get("result")
-                            or "Freeroam nie wystartował (timeout inject)."
+                            or _localize(30322, "Freeroam did not start (inject timeout).")
                         )
                     _kill_chrome("no-freeroam")
                     break
                 if time.time() > boot_deadline:
                     inject_error.append(
-                        "Przeglądarka zawiesiła się przy starcie (Chromebook / SwiftShader).\n"
-                        "Zabito proces Chrome — spróbuj ponownie lub «Install / update runtime»."
+                        _localize(
+                            30323,
+                            "The browser hung while starting (Chromebook / SwiftShader).\n"
+                            "Chrome was stopped — try again, or use Install / update runtime.",
+                        )
                     )
                     _kill_chrome("boot-watchdog")
                     break
@@ -953,14 +956,14 @@ def launch_site_inplace(
                     err,
                     re.I,
                 ):
-                    return False, (
-                        "Gra nie wystartowała na Chromebooku / MX.\n\n"
-                        "Plugin zastępuje lobby strony — nie powinieneś widzieć nfsu2.xyz.\n"
-                        "Jeśli Chrome się zawiesza: Desktop ANGLE=swiftshader, "
-                        "zaktualizuj runtime, uruchom Graj ponownie.\n\n"
-                        f"Szczegóły: {err[:360]}"
-                    )
-                return False, "Start gry nieudany:\n" + err
+                    return False, _localize(
+                        30324,
+                        "The game did not start on this Chromebook / MX.\n\n"
+                        "The plugin replaces the site lobby — you should not see nfsu2.xyz.\n"
+                        "If Chrome hangs: set Desktop ANGLE to swiftshader, update the runtime, "
+                        "then Play again.\n\nDetails: {0}",
+                    ).replace("{0}", err[:360])
+                return False, _localize(30325, "Game start failed:\n") + err
 
             if playing or (inject_profile is False):
                 # Freeroam up — NO CDP traffic (it stalls SwiftShader). Just wait for exit.

@@ -70,7 +70,60 @@ def _install_stubs(addon_path: str) -> None:
     xbmc.executebuiltin = lambda *_a, **_k: None
     xbmc.getCondVisibility = lambda *_a, **_k: False
     xbmc.getInfoLabel = lambda *_a, **_k: ""
-    xbmc.getLanguage = lambda *_a, **_k: "en"
+    def _locale_prefix() -> str:
+        candidates = []
+        if os.path.isdir("/storage/.kodi"):
+            candidates.append(
+                "/storage/.kodi/userdata/addon_data/plugin.program.nfsu2/engine/kodi_locale.txt"
+            )
+        candidates.append(
+            os.path.join(
+                os.path.expanduser("~"),
+                ".kodi",
+                "userdata",
+                "addon_data",
+                "plugin.program.nfsu2",
+                "engine",
+                "kodi_locale.txt",
+            )
+        )
+        for path in candidates:
+            try:
+                if os.path.isfile(path):
+                    raw = open(path, encoding="utf-8").read().strip().lower()
+                    if raw:
+                        return raw.split("_", 1)[0][:2] or "en"
+            except Exception:
+                continue
+        return "en"
+
+    _po_tables: dict = {}
+
+    def _po_table(prefix: str) -> dict:
+        key = "pl" if prefix == "pl" else "en"
+        if key in _po_tables:
+            return _po_tables[key]
+        folder = "resource.language.pl_pl" if key == "pl" else "resource.language.en_gb"
+        path = os.path.join(addon_path, "resources", "language", folder, "strings.po")
+        table: dict = {}
+        try:
+            import re
+
+            text = open(path, encoding="utf-8").read()
+            pat = re.compile(
+                r'msgctxt\s+"#(\d+)"\s+msgid\s+"((?:[^"\\]|\\.)*)"\s+msgstr\s+"((?:[^"\\]|\\.)*)"',
+                re.S,
+            )
+            for match in pat.finditer(text):
+                val = match.group(3).replace("\\n", "\n").replace('\\"', '"').replace("\\\\", "\\")
+                if val:
+                    table[int(match.group(1))] = val
+        except Exception:
+            table = {}
+        _po_tables[key] = table
+        return table
+
+    xbmc.getLanguage = lambda *_a, **_k: _locale_prefix()
     xbmc.translatePath = lambda p: p  # legacy alias used by some addons
     sys.modules["xbmc"] = xbmc
 
@@ -145,7 +198,19 @@ def _install_stubs(addon_path: str) -> None:
         def setSetting(self, key, value):
             _settings_cache[str(key)] = str(value)
 
-        def getLocalizedString(self, _id):
+        def getLocalizedString(self, sid):
+            try:
+                num = int(sid)
+            except (TypeError, ValueError):
+                return ""
+            prefix = _locale_prefix()
+            table = _po_table(prefix)
+            if table.get(num):
+                return table[num]
+            if prefix != "en":
+                en = _po_table("en")
+                if en.get(num):
+                    return en[num]
             return ""
 
     xbmcaddon = types.ModuleType("xbmcaddon")
@@ -627,10 +692,17 @@ def main() -> int:
                     if part.startswith("site-err:"):
                         site_err = part[len("site-err:") :].strip()
                         break
-                msg = site_err or "Gra nie wystartowała (Play/GPU)."
+                try:
+                    from lib import langutil as _lang
+
+                    _pack = _lang.overlay_i18n()
+                except Exception:
+                    _pack = {}
+                msg = site_err or _pack.get("gameFailed") or "The game did not start"
+                back = _pack.get("backToKodi") or "Returning to Kodi…"
                 _write_last_error(
                     engine_dir,
-                    f"{msg}\nPowrót do Kodi.\nCDP: {result[:700]}",
+                    f"{msg}\n{back}\nCDP: {result[:700]}",
                 )
                 # HUD already shown ~3.5s inside CDP inject before return
                 time.sleep(0.5)

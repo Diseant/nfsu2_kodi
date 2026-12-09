@@ -53,21 +53,21 @@
       <align>right</align><aligny>center</aligny>
       <font>font12</font>
       <textcolor>FF8A8A8A</textcolor>
-      <label>– łącznie</label>
+      <label>$ADDON[plugin.program.nfsu2 30275]</label>
     </control>
     <control type="label" id="123">
       <left>1230</left><top>64</top><width>240</width><height>28</height>
       <align>right</align><aligny>center</aligny>
       <font>font12</font>
       <textcolor>FF8A8A8A</textcolor>
-      <label>– roam</label>
+      <label>$ADDON[plugin.program.nfsu2 30315]</label>
     </control>
     <control type="label" id="124">
       <left>1480</left><top>64</top><width>260</width><height>28</height>
       <align>right</align><aligny>center</aligny>
       <font>font12</font>
       <textcolor>FF8A8A8A</textcolor>
-      <label>– online</label>
+      <label>$ADDON[plugin.program.nfsu2 30316]</label>
     </control>
 
     <!-- Top nav strip — FIXED height; label slot reserved in BOTH layouts (no shove) -->
@@ -133,7 +133,8 @@
       <font>font30</font>
       <aligny>center</aligny>
       <textcolor>FFC8FF00</textcolor>
-      <label>[B][I]Graj[/I][/B]</label>
+      <label>$ADDON[plugin.program.nfsu2 30240]</label>
+      <scroll>true</scroll>
     </control>
     <control type="label" id="211">
       <left>200</left><top>316</top><width>1100</width><height>28</height>
@@ -158,11 +159,11 @@
       <onup>200</onup>
       <ondown>400</ondown>
       <scrolltime>140</scrolltime>
-      <!-- 180px right inset inside the row so Label/Label2 clear the frost border,
-           the list clip, and TV overscan. Long EN/PL strings scroll instead of clipping. -->
+      <!-- Italic shear is padded inside the label (trailing spaces). A small
+           right inset keeps that overhang inside the row; values stay on the pill. -->
       <itemlayout height="72" width="1224">
         <control type="label">
-          <left>24</left><top>8</top><width>540</width><height>56</height>
+          <left>20</left><top>4</top><width>680</width><height>64</height>
           <align>left</align><aligny>center</aligny>
           <font>font12</font>
           <textcolor>FFFFFFFF</textcolor>
@@ -170,7 +171,7 @@
           <info>ListItem.Label</info>
         </control>
         <control type="label">
-          <right>220</right><width>400</width><top>8</top><height>56</height>
+          <left>712</left><top>4</top><width>476</width><height>64</height>
           <align>right</align><aligny>center</aligny>
           <font>font12</font>
           <textcolor>FFE0E0E0</textcolor>
@@ -180,11 +181,11 @@
       </itemlayout>
       <focusedlayout height="72" width="1224">
         <control type="image">
-          <left>8</left><top>4</top><width>1016</width><height>64</height>
+          <left>6</left><top>4</top><width>1212</width><height>64</height>
           <texture colordiffuse="FFC8FF00" border="26">capsule.png</texture>
         </control>
         <control type="label">
-          <left>24</left><top>8</top><width>540</width><height>56</height>
+          <left>20</left><top>4</top><width>680</width><height>64</height>
           <align>left</align><aligny>center</aligny>
           <font>font12</font>
           <textcolor>FF101010</textcolor>
@@ -192,7 +193,7 @@
           <info>ListItem.Label</info>
         </control>
         <control type="label">
-          <right>220</right><width>400</width><top>8</top><height>56</height>
+          <left>712</left><top>4</top><width>476</width><height>64</height>
           <align>right</align><aligny>center</aligny>
           <font>font12</font>
           <textcolor>FF101010</textcolor>
@@ -208,7 +209,7 @@
       <label>$ADDON[plugin.program.nfsu2 30240]</label>
       <font>font12</font>
       <align>center</align><aligny>center</aligny>
-      <textoffsetx>28</textoffsetx><textoffsety>4</textoffsety>
+      <textoffsetx>36</textoffsetx><textoffsety>6</textoffsety>
       <textcolor>FFFFFFFF</textcolor>
       <focusedcolor>FF101010</focusedcolor>
       <texturefocus colordiffuse="FFC8FF00" border="36">pill.png</texturefocus>
@@ -222,7 +223,7 @@
       <label>$ADDON[plugin.program.nfsu2 30241]</label>
       <font>font12</font>
       <align>center</align><aligny>center</aligny>
-      <textoffsetx>28</textoffsetx><textoffsety>4</textoffsety>
+      <textoffsetx>36</textoffsetx><textoffsety>6</textoffsety>
       <textcolor>FFFFFFFF</textcolor>
       <focusedcolor>FFFFFFFF</focusedcolor>
       <texturefocus colordiffuse="FF404038" border="36">pill.png</texturefocus>
@@ -236,7 +237,7 @@
       <label>$ADDON[plugin.program.nfsu2 30136]</label>
       <font>font12</font>
       <align>center</align><aligny>center</aligny>
-      <textoffsetx>14</textoffsetx>
+      <textoffsetx>22</textoffsetx>
       <textcolor>FFFFFFFF</textcolor>
       <focusedcolor>FFFFFFFF</focusedcolor>
       <texturefocus colordiffuse="FF404038" border="28">pill.png</texturefocus>
@@ -250,7 +251,7 @@
       <label>$ADDON[plugin.program.nfsu2 30247]</label>
       <font>font12</font>
       <align>center</align><aligny>center</aligny>
-      <textoffsetx>14</textoffsetx>
+      <textoffsetx>22</textoffsetx>
       <textcolor>FFFFFFFF</textcolor>
       <focusedcolor>FFFFFFFF</focusedcolor>
       <texturefocus colordiffuse="FF404038" border="28">pill.png</texturefocus>

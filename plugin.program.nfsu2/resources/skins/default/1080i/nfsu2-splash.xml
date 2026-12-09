@@ -40,7 +40,7 @@
       <align>center</align>
       <font>font13</font>
       <textcolor>FFC4C4C4</textcolor>
-      <label>Loading</label>
+      <label>$ADDON[plugin.program.nfsu2 30300]</label>
     </control>
 
     <control type="label" id="513">

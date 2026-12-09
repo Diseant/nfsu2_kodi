@@ -39,7 +39,7 @@ CFT_JSON = (
     "https://googlechromelabs.github.io/chrome-for-testing/"
     "last-known-good-versions-with-downloads.json"
 )
-USER_AGENT = "plugin.program.nfsu2/1.8.3"
+USER_AGENT = "plugin.program.nfsu2/1.8.4"
 
 # PCI vendor IDs seen under /sys/class/drm/*/device/vendor
 _GPU_VENDOR_AMD = "0x1002"
@@ -168,6 +168,17 @@ def boot_blank_html_path() -> str:
         except OSError as exc:
             xbmc.log(f"[nfsu2] splash logo copy: {exc}", xbmc.LOGWARNING)
     logo_uri = "file://" + logo_dst if os.path.isfile(logo_dst) else ""
+    try:
+        from . import langutil
+
+        loading_label = langutil.overlay_i18n().get("loading") or "Loading"
+        html_lang = langutil.kodi_lang_prefix() or "en"
+    except Exception:
+        loading_label = "Loading"
+        html_lang = "en"
+    loading_label = (
+        loading_label.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    )
     img = (
         f'<img id="logo" src="{logo_uri}" alt="" />'
         if logo_uri
@@ -175,7 +186,7 @@ def boot_blank_html_path() -> str:
     )
     # 16:9-safe centered loader — logo keeps aspect (object-fit:contain), never stretched.
     html = f"""<!DOCTYPE html>
-<html lang="en" style="background:#000;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGD4DwABBAEAgLvRWwAAAABJRU5ErkJggg==) 0 0;overflow:hidden"><head>
+<html lang="{html_lang}" style="background:#000;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGD4DwABBAEAgLvRWwAAAABJRU5ErkJggg==) 0 0;overflow:hidden"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark only">
@@ -207,7 +218,7 @@ try{{document.documentElement.style.cssText='background:#000!important;cursor:ur
 </script>
 </head>
 <body style="background:#000;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGD4DwABBAEAgLvRWwAAAABJRU5ErkJggg==) 0 0;overflow:hidden">
-<div id="splash"><div id="inner">{img}<div id="tag">nfsu2.xyz</div><div id="loading"><span>Loading</span></div></div></div>
+<div id="splash"><div id="inner">{img}<div id="tag">nfsu2.xyz</div><div id="loading"><span>{loading_label}</span></div></div></div>
 </body></html>
 """
     try:
