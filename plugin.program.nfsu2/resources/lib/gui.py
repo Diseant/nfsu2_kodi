@@ -42,28 +42,28 @@ QUALITY_OPTS = ["auto", "desktop", "intel_hd", "soft", "potato"]
 BOOL_OPTS = ["on", "off"]
 
 # Plugin-only tabs (not on nfsu2.xyz nav) + icons for known site sections.
+# Cropped NFS Underground 2 frontend icons (from the HUD DDS pack).
 _PLUGIN_NAV = [
-    ("audio", 30244, "Audio", "icon-nav-audio.png"),
-    ("runtime", 30247, "Runtime", "icon-nav-runtime.png"),
+    ("audio", 30244, "Audio", "nfs-audio.png"),
+    ("runtime", 30247, "Runtime", "nfs-runtime.png"),
 ]
 _NAV_ICONS = {
-    "play": "icon-nav-play.png",
-    "saves": "icon-nav-cloud.png",
-    "cloud": "icon-nav-cloud.png",
-    # Site sections added after the original nav. Each uses a different file
-    # that is already in media/ — not the Play / Cloud / Audio glyphs.
-    "online": "icon-btn-play.png",
-    "friends": "icon-btn-cloud.png",
-    "crews": "icon-btn-settings.png",
-    "music": "icon-btn-refresh.png",
-    "graphics": "icon-nav-graphics.png",
-    "game": "icon-nav-game.png",
-    "mods": "icon-nav-mods.png",
-    "controls": "icon-nav-pad.png",
-    "audio": "icon-nav-audio.png",
-    "runtime": "icon-nav-runtime.png",
-    "about": "icon-nav-info.png",
+    "play": "nfs-play.png",          # MAIN_ICON_QUICK_RACE
+    "saves": "nfs-cloud.png",        # CRIB_ICON_SAVE_LOAD
+    "cloud": "nfs-cloud.png",
+    "online": "nfs-online.png",      # MAIN_ICON_GO_ONLINE
+    "friends": "nfs-friends.png",    # ONLINE_ICON_LOBBY
+    "crews": "nfs-crews.png",        # MODE_ICON_U_RACING_LEAGUE
+    "music": "nfs-music.png",        # OPTIONS_ICON_EA_TRAX
+    "graphics": "nfs-graphics.png",  # OPTIONS_ICON_DISPLAY
+    "game": "nfs-game.png",          # OPTIONS_ICON_GAMEPLAY_SETTINGS
+    "mods": "nfs-mods.png",          # CRIB_ICON_CHANGE_PARTS
+    "controls": "nfs-controls.png",  # OPTIONS_ICON_CONTROLS
+    "audio": "nfs-audio.png",        # OPTIONS_ICON_AUDIO
+    "runtime": "nfs-runtime.png",    # PERFORMANCE_ICON_TUNE_SETTINGS
+    "about": "nfs-about.png",        # OPTIONS_ICON_CREDITS
 }
+_NAV_ICON_FALLBACK = "nfs-main.png"  # CRIB_ICON_MAIN_MENU
 # Fallback when live fetch fails (mirrors site + plugin tabs).
 _NAV_FALLBACK = [
     ("play", 30240, "Play"),
@@ -105,7 +105,7 @@ def _nav_items(sitemap: Optional[SiteMap] = None):
         if key in seen:
             return
         seen.add(key)
-        items.append((key, title, _NAV_ICONS.get(key, "icon-placeholder.png")))
+        items.append((key, title, _NAV_ICONS.get(key, _NAV_ICON_FALLBACK)))
 
     live = []
     if sitemap and sitemap.nav:

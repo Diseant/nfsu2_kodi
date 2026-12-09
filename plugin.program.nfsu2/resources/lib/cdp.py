@@ -19,7 +19,7 @@ import xbmc
 
 
 def _http_json(url: str, timeout: float = 5.0) -> Any:
-    req = Request(url, headers={"User-Agent": "plugin.program.nfsu2/1.8.2"})
+    req = Request(url, headers={"User-Agent": "plugin.program.nfsu2/1.8.3"})
     with urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
@@ -2141,7 +2141,7 @@ def dismiss_chrome_noise(session: CDPSession) -> None:
                   cs.id = 'nfsu2-cursor-hide';
                   (document.documentElement||document.head).appendChild(cs);
                 }
-                cs.setAttribute('data-ver', '1.8.2');
+                cs.setAttribute('data-ver', '1.8.3');
                 cs.textContent = 'html,body{overflow:hidden!important;scrollbar-width:none!important;'
                   + '-ms-overflow-style:none!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGD4DwABBAEAgLvRWwAAAABJRU5ErkJggg==) 0 0!important;}'
                   + 'html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{'
@@ -2349,7 +2349,7 @@ def _early_hide_js() -> str:
       + '@keyframes nfsu2pulse{0%,100%{opacity:.35}50%{opacity:1}}'
       + '#nfsu2-exit-modal{z-index:2147483647!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGD4DwABBAEAgLvRWwAAAABJRU5ErkJggg==) 0 0!important;}'
 
-    var COVER_CSS_VER = '1.8.2-overlay';
+    var COVER_CSS_VER = '1.8.3-overlay';
     var ensureCoverCss = function () {
       try {
         var st = document.getElementById('nfsu2-early-hide');
@@ -3274,7 +3274,7 @@ def _force_cursor_scrollbar_hide_js() -> str:
           cs.id = 'nfsu2-cursor-hide';
           (document.documentElement || document.head || document.body).appendChild(cs);
         }
-        cs.setAttribute('data-ver', '1.8.2');
+        cs.setAttribute('data-ver', '1.8.3');
         cs.textContent = [
           'html,body{overflow:hidden!important;scrollbar-width:none!important;',
           '-ms-overflow-style:none!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGD4DwABBAEAgLvRWwAAAABJRU5ErkJggg==) 0 0!important;}',

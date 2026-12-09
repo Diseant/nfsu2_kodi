@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-USER_AGENT = "plugin.program.nfsu2/1.8.2 (Kodi; Underground 2 Revived bridge)"
+USER_AGENT = "plugin.program.nfsu2/1.8.3 (Kodi; Underground 2 Revived bridge)"
 DEFAULT_BASE = "https://nfsu2.xyz"
 REQUEST_TIMEOUT = 20
 

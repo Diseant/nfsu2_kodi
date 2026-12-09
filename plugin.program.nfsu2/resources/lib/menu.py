@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qs, urlencode
@@ -62,20 +63,62 @@ def client() -> site.SiteClient:
     return site.SiteClient(base_url=base, players_ttl=ttl)
 
 
+def _media_icon(name: str) -> str:
+    """NFS menu PNG if it was packed, otherwise the addon icon."""
+    if not name:
+        return ADDON.getAddonInfo("icon")
+    path = os.path.join(
+        ADDON.getAddonInfo("path"),
+        "resources",
+        "skins",
+        "default",
+        "media",
+        name,
+    )
+    return path if os.path.isfile(path) else ADDON.getAddonInfo("icon")
+
+
+def section_icon(sec: str) -> str:
+    """Same NFS art the skin nav uses, keyed by site section."""
+    names = {
+        "play": "nfs-play.png",
+        "saves": "nfs-cloud.png",
+        "cloud": "nfs-cloud.png",
+        "online": "nfs-online.png",
+        "friends": "nfs-friends.png",
+        "crews": "nfs-crews.png",
+        "music": "nfs-music.png",
+        "graphics": "nfs-graphics.png",
+        "game": "nfs-game.png",
+        "mods": "nfs-mods.png",
+        "controls": "nfs-controls.png",
+        "audio": "nfs-audio.png",
+        "runtime": "nfs-runtime.png",
+        "about": "nfs-about.png",
+        "settings": "nfs-settings.png",
+        "discord": "nfs-discord.png",
+        "rewards": "nfs-rewards.png",
+        "menu": "nfs-main.png",
+        "career": "nfs-career.png",
+    }
+    return _media_icon(names.get(sec, "nfs-main.png"))
+
+
 def add_dir(
     title: str,
     url: str,
     is_folder: bool = True,
     plot: str = "",
+    icon: str = "",
 ) -> None:
     li = xbmcgui.ListItem(label=title)
     info = {"title": title}
     if plot:
         info["plot"] = plot
     li.setInfo("video", info)
-    icon = ADDON.getAddonInfo("icon")
+    art = icon or ADDON.getAddonInfo("icon")
     fanart = ADDON.getAddonInfo("fanart")
-    li.setArt({"icon": icon, "thumb": icon, "fanart": fanart})
+    li.setArt({"icon": art, "thumb": art, "fanart": fanart})
     xbmcplugin.addDirectoryItem(ADDON_HANDLE, url, li, isFolder=is_folder)
 
 
@@ -111,6 +154,7 @@ def show_root() -> None:
         plugin_url(mode="play_game", section="play", action="play"),
         False,
         _(30133, "Start game session") + f"\nroam={roam}, online={online}",
+        section_icon("play"),
     )
 
     for sec, live_label in nav:
@@ -121,15 +165,34 @@ def show_root() -> None:
                 plugin_url(mode="section", section=sec),
                 True,
                 f"roam={roam}, online={online}",
+                section_icon(sec),
             )
             continue
         plot = _(30135) if sec == "saves" else ""
-        add_dir(section_label(sec, live_label), plugin_url(mode="section", section=sec), True, plot)
+        add_dir(
+            section_label(sec, live_label),
+            plugin_url(mode="section", section=sec),
+            True,
+            plot,
+            section_icon(sec),
+        )
 
-    add_dir(_(30140, "Install / update game runtime"), plugin_url(mode="runtime_install"), False)
-    add_dir(_(30150, "Add to Games / Favourites"), plugin_url(mode="install_games"), False)
-    add_dir(_(30137, "Settings"), plugin_url(mode="settings"), False)
-    add_dir(_(30138, "Discord"), plugin_url(mode="discord"), False)
+    add_dir(
+        _(30140, "Install / update game runtime"),
+        plugin_url(mode="runtime_install"),
+        False,
+        "",
+        section_icon("runtime"),
+    )
+    add_dir(
+        _(30150, "Add to Games / Favourites"),
+        plugin_url(mode="install_games"),
+        False,
+        "",
+        section_icon("rewards"),
+    )
+    add_dir(_(30137, "Settings"), plugin_url(mode="settings"), False, "", section_icon("settings"))
+    add_dir(_(30138, "Discord"), plugin_url(mode="discord"), False, "", section_icon("discord"))
     end_dir()
 
 
@@ -157,12 +220,14 @@ def show_play() -> None:
         plugin_url(mode="launch", section="play", action="play"),
         False,
         _(30133) + "\n" + "\n".join(lines),
+        section_icon("play"),
     )
     add_dir(
         _(30125, "Main menu"),
         plugin_url(mode="launch", section="play", action="menu"),
         False,
         "Open site without auto-clicking Play",
+        section_icon("menu"),
     )
     add_dir(
         f"Free roam: {prof.get('roam')}",
@@ -185,7 +250,13 @@ def show_settings_section(section: str) -> None:
     """Editable settings list for online/graphics/game/mods/controls."""
     keys = section_keys(section)
     if not keys:
-        add_dir(_(30127, "Open in game"), plugin_url(mode="launch", section=section, action="open"), False)
+        add_dir(
+            _(30127, "Open in game"),
+            plugin_url(mode="launch", section=section, action="open"),
+            False,
+            "",
+            section_icon(section),
+        )
         end_dir()
         return
 
@@ -196,13 +267,26 @@ def show_settings_section(section: str) -> None:
             plugin_url(mode="launch", section="play", action="play"),
             False,
             f"roam={prof.get('roam')} online={prof.get('online')}",
+            section_icon("play"),
         )
 
     for key, label, value in prof.items_for(keys):
         shown = value if value else "—"
-        add_dir(f"{label}: {shown}", plugin_url(mode="edit", key=key, section=section), False)
+        add_dir(
+            f"{label}: {shown}",
+            plugin_url(mode="edit", key=key, section=section),
+            False,
+            "",
+            section_icon(section),
+        )
 
-    add_dir(_(30142, "Edit settings.ini as text"), plugin_url(mode="edit_raw"), False)
+    add_dir(
+        _(30142, "Edit settings.ini as text"),
+        plugin_url(mode="edit_raw"),
+        False,
+        "",
+        section_icon("settings"),
+    )
     end_dir()
 
 
@@ -214,24 +298,30 @@ def show_saves() -> None:
         plugin_url(mode="edit_cloud_seed"),
         False,
         _(30211, "8-word passphrase from nfsu2.xyz Saves — only way back to cloud data"),
+        section_icon("cloud"),
     )
     add_dir(
         f"{label_for('seed_registry')}: {get_profile().get('seed_registry') or '—'}",
         plugin_url(mode="edit", key="seed_registry", section="saves"),
         False,
+        "",
+        section_icon("cloud"),
     )
     add_dir(
         f"{label_for('autosave')}: {get_profile().get('autosave') or '—'}",
         plugin_url(mode="edit", key="autosave", section="saves"),
         False,
+        "",
+        section_icon("cloud"),
     )
     add_dir(
         _(30143, "Open Cloud saves / vault on site"),
         plugin_url(mode="launch", section="saves", action="open"),
         False,
         _(30135),
+        section_icon("cloud"),
     )
-    add_dir(_(30137, "Settings"), plugin_url(mode="settings"), False)
+    add_dir(_(30137, "Settings"), plugin_url(mode="settings"), False, "", section_icon("settings"))
     end_dir()
 
 
@@ -278,18 +368,20 @@ def show_friends_crews(section: str) -> None:
         "friends": "Add friends, messages and blocks — opens official UI with your profile applied.",
         "crews": "Crew membership — opens official UI with your profile applied.",
     }
-    add_dir(plots.get(section, ""), plugin_url(mode="noop"), False)
+    add_dir(plots.get(section, ""), plugin_url(mode="noop"), False, "", section_icon(section))
     add_dir(
         _(30127, "Open in game"),
         plugin_url(mode="launch", section=section, action="open"),
         False,
+        "",
+        section_icon(section),
     )
     end_dir()
 
 
 def show_about() -> None:
     sc = client()
-    add_dir(_(30134), plugin_url(mode="noop"), False)
+    add_dir(_(30134), plugin_url(mode="noop"), False, "", section_icon("about"))
     game = sc.fetch_game_json() or {}
     build = sc.fetch_build_json() or {}
     bits = []
@@ -298,17 +390,19 @@ def show_about() -> None:
     if build.get("page"):
         bits.append(f"page {build['page']}")
     if bits:
-        add_dir(f"{_(30129)}: {', '.join(bits)}", plugin_url(mode="noop"), False)
+        add_dir(f"{_(30129)}: {', '.join(bits)}", plugin_url(mode="noop"), False, "", section_icon("about"))
 
     runtime_bin, runtime_src = runtime.resolve_game_runtime()
     add_dir(
         f"Runtime ({runtime_src}): {runtime_bin or 'missing'}",
         plugin_url(mode="runtime_install"),
         False,
+        "",
+        section_icon("runtime"),
     )
 
     changelog = sc.fetch_changelog()
-    add_dir(_(30128), plugin_url(mode="noop"), False)
+    add_dir(_(30128), plugin_url(mode="noop"), False, "", section_icon("about"))
     for entry in changelog[:12]:
         date = entry.get("date", "")
         commit = entry.get("commit", "")
@@ -320,7 +414,7 @@ def show_about() -> None:
         for item in entry.get("fixes") or []:
             if isinstance(item, list) and len(item) >= 2:
                 plot_parts.append(f"fix {item[0]}: {item[1]}")
-        add_dir(title or "entry", plugin_url(mode="noop"), False, "\n".join(plot_parts))
+        add_dir(title or "entry", plugin_url(mode="noop"), False, "\n".join(plot_parts), section_icon("about"))
     end_dir()
 
 
@@ -351,11 +445,15 @@ def show_section(section: str, refresh: bool = False) -> None:
                 f"{label_for(key)}: {prof.get(key) or '—'}",
                 plugin_url(mode="edit", key=key, section="music"),
                 False,
+                "",
+                section_icon("music"),
             )
         add_dir(
             _(30144, "Open music / playlist picker on site"),
             plugin_url(mode="launch", section="music", action="open"),
             False,
+            "",
+            section_icon("music"),
         )
         end_dir()
         return
@@ -363,7 +461,13 @@ def show_section(section: str, refresh: bool = False) -> None:
         show_settings_section(section)
         return
 
-    add_dir(section_label(section), plugin_url(mode="launch", section=section, action="open"), False)
+    add_dir(
+        section_label(section),
+        plugin_url(mode="launch", section=section, action="open"),
+        False,
+        "",
+        section_icon(section),
+    )
     end_dir()
 
 
