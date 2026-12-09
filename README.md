@@ -19,6 +19,26 @@ Polish docs (optional): [`docs/`](docs/) (install/usage still bilingual where no
 
 ---
 
+## Screenshots
+
+![Kodi add-on information for Underground 2 Revived](docs/screenshots/01-kodi-addon-info.png)
+
+*Kodi add-on page: summary, Open, Configure, and the usual install actions.*
+
+![Play menu with Start freeroam selected](docs/screenshots/02-play-menu.png)
+
+*Play menu: start freeroam, choose the game port and cloud seed, and see who is online.*
+
+![nfsu2.xyz loading splash](docs/screenshots/03-loading-splash.png)
+
+*Full-screen nfsu2.xyz splash while the session loads.*
+
+![In-car freeroam cockpit with minimap and speedometer](docs/screenshots/04-freeroam-cockpit.png)
+
+*In-car freeroam: cockpit view with the minimap and speedometer.*
+
+---
+
 ## What it does
 
 | | |
