@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 Plugin overlays for Chrome session:
-  - Volume OSD: ALWAYS big % + bar (reliable). Optional active-skin icons if extract works.
+  - Volume OSD: small top-right % + bar. Optional active-skin icons if extract works.
   - Exit modal: Underground frosted / lime italic / pills.
 """
 
@@ -221,6 +221,44 @@ def ensure_volume_icons() -> Dict[str, str]:
 
 def ug2_exit_modal_js() -> str:
     return r"""
+    window.__nfsu2ExitFocus = function (i) {
+      var yes = document.getElementById('nfsu2-exit-yes');
+      var no = document.getElementById('nfsu2-exit-no');
+      window.__nfsu2ExitFocusIdx = i ? 1 : 0;
+      if (yes) yes.classList.toggle('nfsu2-exit-focus', !i);
+      if (no) no.classList.toggle('nfsu2-exit-focus', !!i);
+    };
+    window.__nfsu2ExitActivate = function () {
+      var i = window.__nfsu2ExitFocusIdx || 0;
+      var m = document.getElementById('nfsu2-exit-modal');
+      if (i === 0) {
+        window.__nfsu2ExitRequested = true;
+        try { document.title = 'nfsu2-exit'; } catch (e) {}
+        return 'exit';
+      }
+      if (m) m.style.display = 'none';
+      return 'dismiss';
+    };
+    if (!window.__nfsu2ExitKeys) {
+      window.__nfsu2ExitKeys = true;
+      window.addEventListener('keydown', function (ev) {
+        var m = document.getElementById('nfsu2-exit-modal');
+        if (!m || m.style.display === 'none' || m.style.display === '') return;
+        var k = ev.key || '';
+        if (k === 'ArrowLeft' || k === 'ArrowUp') {
+          window.__nfsu2ExitFocus(0);
+        } else if (k === 'ArrowRight' || k === 'ArrowDown') {
+          window.__nfsu2ExitFocus(1);
+        } else if (k === 'Enter' || k === ' ') {
+          window.__nfsu2ExitActivate();
+        } else if (k === 'Escape' || k === 'Backspace' || k === 'BrowserBack' || k === 'GoBack') {
+          m.style.display = 'none';
+        } else {
+          return;
+        }
+        try { ev.preventDefault(); ev.stopPropagation(); } catch (e) {}
+      }, true);
+    }
     window.__nfsu2ShowExitModal = function () {
       try {
         var m = document.getElementById('nfsu2-exit-modal');
@@ -241,13 +279,20 @@ def ug2_exit_modal_js() -> str:
           var yes = document.getElementById('nfsu2-exit-yes');
           var no = document.getElementById('nfsu2-exit-no');
           if (yes) yes.onclick = function () {
-            window.__nfsu2ExitRequested = true;
-            try { document.title = 'nfsu2-exit'; } catch (e) {}
-            try { m.remove(); } catch (e) {}
+            window.__nfsu2ExitFocus(0);
+            window.__nfsu2ExitActivate();
           };
-          if (no) no.onclick = function () { try { m.remove(); } catch (e) {} };
+          if (no) no.onclick = function () {
+            try { m.style.display = 'none'; } catch (e) {}
+          };
         }
         m.style.display = 'flex';
+        try {
+          var root = document.documentElement || document.body;
+          if (m.parentNode !== root) root.appendChild(m);
+          else root.appendChild(m);
+        } catch (eM) {}
+        window.__nfsu2ExitFocus(0);
       } catch (e) {}
     };
 """
@@ -257,9 +302,9 @@ def ug2_overlay_css() -> str:
     return (
         "#nfsu2-exit-modal{position:fixed!important;inset:0!important;z-index:2147483647!important;"
         "display:none;align-items:center!important;justify-content:center!important;"
-        "background:rgba(8,8,8,.78)!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;"
+        "background:rgba(8,8,8,.78)!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGD4DwABBAEAgLvRWwAAAABJRU5ErkJggg==) 0 0!important;"
         "font-family:'Helvetica Neue',Helvetica,Arial,sans-serif!important;pointer-events:auto!important;}"
-        "#nfsu2-exit-modal,#nfsu2-exit-modal *{cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;}"
+        "#nfsu2-exit-modal,#nfsu2-exit-modal *{cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGD4DwABBAEAgLvRWwAAAABJRU5ErkJggg==) 0 0!important;}"
         "#nfsu2-exit-modal .nfsu2-ug2-panel{width:min(92vw,560px)!important;margin:24px!important;"
         "padding:36px 40px 32px!important;border-radius:2px!important;"
         "background:linear-gradient(180deg,rgba(40,40,40,.94),rgba(18,18,18,.97))!important;"
@@ -278,36 +323,40 @@ def ug2_overlay_css() -> str:
         "#nfsu2-exit-modal .nfsu2-ug2-pill-yes{background:#c8f088!important;color:#0d0d0d!important;}"
         "#nfsu2-exit-modal .nfsu2-ug2-pill-no{background:rgba(20,20,20,.9)!important;color:#c4c4c4!important;"
         "border-color:rgba(255,255,255,.35)!important;}"
-        # Reliable volume OSD — bottom center, always readable (skin icons optional)
-        "#nfsu2-vol-osd{position:fixed!important;left:50%!important;bottom:6%!important;"
-        "transform:translateX(-50%)!important;z-index:2147483647!important;"
-        "min-width:min(70vw,420px)!important;padding:18px 28px 20px!important;"
-        "background:rgba(12,12,12,.92)!important;border:1px solid rgba(255,255,255,.18)!important;"
+        "#nfsu2-exit-modal .nfsu2-exit-focus{outline:3px solid #fff!important;outline-offset:3px!important;"
+        "box-shadow:0 0 0 3px rgba(200,240,136,.55)!important;}"
+        # Small volume OSD in the top-right. Inline pin() repeats this because
+        # the game canvas used to hide a stylesheet-only bar.
+        "#nfsu2-vol-osd{position:fixed!important;top:28px!important;right:28px!important;"
+        "left:auto!important;bottom:auto!important;transform:none!important;"
+        "z-index:2147483647!important;width:156px!important;min-width:0!important;"
+        "padding:8px 12px 10px!important;"
+        "background:rgba(12,12,12,.92)!important;border:1px solid rgba(200,240,136,.55)!important;"
         "border-radius:4px!important;color:#fff!important;"
         "font-family:'Helvetica Neue',Helvetica,Arial,sans-serif!important;"
         "opacity:0!important;visibility:hidden!important;pointer-events:none!important;"
         "transition:opacity .15s ease!important;display:block!important;box-sizing:border-box!important;}"
         "#nfsu2-vol-osd.nfsu2-vol-show{opacity:1!important;visibility:visible!important;}"
-        "#nfsu2-vol-osd .nfsu2-vol-row{display:flex!important;align-items:center!important;gap:14px!important;"
-        "justify-content:center!important;margin-bottom:12px!important;}"
-        "#nfsu2-vol-osd .nfsu2-vol-icon{width:36px!important;height:36px!important;object-fit:contain!important;"
+        "#nfsu2-vol-osd .nfsu2-vol-row{display:flex!important;align-items:center!important;gap:8px!important;"
+        "justify-content:flex-end!important;margin-bottom:6px!important;}"
+        "#nfsu2-vol-osd .nfsu2-vol-icon{width:16px!important;height:16px!important;object-fit:contain!important;"
         "flex:0 0 auto!important;display:none!important;}"
         "#nfsu2-vol-osd .nfsu2-vol-icon.nfsu2-vol-icon-on{display:block!important;}"
-        "#nfsu2-vol-osd .nfsu2-vol-pct{font-size:clamp(36px,5vw,52px)!important;font-weight:700!important;"
+        "#nfsu2-vol-osd .nfsu2-vol-pct{font-size:22px!important;font-weight:700!important;"
         "font-style:italic!important;line-height:1!important;letter-spacing:.02em!important;"
-        "color:#c8f088!important;text-align:center!important;}"
-        "#nfsu2-vol-osd .nfsu2-vol-label{font-size:12px!important;letter-spacing:.14em!important;"
+        "color:#c8f088!important;text-align:right!important;}"
+        "#nfsu2-vol-osd .nfsu2-vol-label{font-size:10px!important;letter-spacing:.14em!important;"
         "text-transform:uppercase!important;font-style:italic!important;color:#9a9a9a!important;"
-        "text-align:center!important;margin-bottom:10px!important;}"
-        "#nfsu2-vol-osd .nfsu2-vol-track{height:12px!important;border-radius:6px!important;"
+        "text-align:right!important;margin-bottom:4px!important;}"
+        "#nfsu2-vol-osd .nfsu2-vol-track{height:4px!important;border-radius:2px!important;"
         "background:rgba(255,255,255,.12)!important;overflow:hidden!important;}"
         "#nfsu2-vol-osd .nfsu2-vol-fill{height:100%!important;width:0%!important;background:#c8f088!important;"
-        "border-radius:6px!important;transition:width .1s ease!important;}"
+        "border-radius:2px!important;transition:width .1s ease!important;}"
     )
 
 
 def volume_osd_js(uris: Optional[Dict[str, str]] = None) -> str:
-    """Always show large % + bar; optional skin icons."""
+    """Small top-right % + bar; optional skin icons."""
     uris = uris or {}
     payload = json.dumps(uris, ensure_ascii=True)
     return (
@@ -359,22 +408,25 @@ def volume_osd_js(uris: Optional[Dict[str, str]] = None) -> str:
         pin(el, 'visibility', 'visible');
         pin(el, 'opacity', '1');
         pin(el, 'position', 'fixed');
-        pin(el, 'left', '50%');
-        pin(el, 'bottom', '8%');
-        pin(el, 'transform', 'translateX(-50%)');
+        pin(el, 'top', '28px');
+        pin(el, 'right', '28px');
+        pin(el, 'left', 'auto');
+        pin(el, 'bottom', 'auto');
+        pin(el, 'transform', 'none');
         pin(el, 'z-index', '2147483647');
-        pin(el, 'min-width', '320px');
-        pin(el, 'padding', '22px 40px 26px');
+        pin(el, 'width', '156px');
+        pin(el, 'min-width', '0');
+        pin(el, 'padding', '8px 12px 10px');
         pin(el, 'background', 'rgba(8,8,8,.94)');
         pin(el, 'color', '#c8f088');
-        pin(el, 'border', '2px solid rgba(200,240,136,.9)');
+        pin(el, 'border', '1px solid rgba(200,240,136,.75)');
         pin(el, 'border-radius', '4px');
-        pin(el, 'text-align', 'center');
+        pin(el, 'text-align', 'right');
         pin(el, 'pointer-events', 'none');
         pin(el, 'font-family', 'Helvetica, Arial, sans-serif');
         if (pctEl) {
           pin(pctEl, 'color', '#c8f088');
-          pin(pctEl, 'font-size', '64px');
+          pin(pctEl, 'font-size', '22px');
           pin(pctEl, 'font-weight', '700');
           pin(pctEl, 'font-style', 'italic');
           pin(pctEl, 'line-height', '1');
@@ -383,13 +435,13 @@ def volume_osd_js(uris: Optional[Dict[str, str]] = None) -> str:
         }
         if (label) {
           pin(label, 'color', '#d0d0d0');
-          pin(label, 'font-size', '14px');
+          pin(label, 'font-size', '10px');
           pin(label, 'opacity', '1');
           pin(label, 'visibility', 'visible');
         }
         if (fill) {
           pin(fill, 'background', '#c8f088');
-          pin(fill, 'height', '12px');
+          pin(fill, 'height', '4px');
           pin(fill, 'display', 'block');
         }
         try {

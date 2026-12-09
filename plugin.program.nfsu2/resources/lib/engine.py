@@ -315,6 +315,20 @@ def write_wrapper_script() -> str:
             export NFSU2_KODI_VOLUME="$VOL_PCT"
             export NFSU2_KODI_MUTED="$VOL_MUTE"
             echo "[wrapper] PULSE_SINK=$SINK volume=${{VOL_PCT}}% mute=$VOL_MUTE (from Kodi)" >>"$LOG"
+            # DRM/HDMI on this box plays the picture ~1s ahead of the sound.
+            # Negative port offset makes Pulse report less latency so clients
+            # queue less and the sound comes out sooner. Pulse clamps at 0.
+            pactl list sinks 2>/dev/null | awk -v sink="$SINK" '
+              $1=="Name:" {{cur=$2}}
+              cur==sink && /latency offset/ {{
+                name=$1; sub(/:$/, "", name); print name
+              }}
+              cur==sink && $1=="Active" && $2=="Port:" {{print $3}}
+            ' | while read -r port; do
+              [ -n "$port" ] || continue
+              pactl set-port-latency-offset "$SINK" "$port" -1000000 >/dev/null 2>&1 || true
+            done
+            echo "[wrapper] audio lead -1000000 usec on $SINK" >>"$LOG"
           fi
           export PULSE_SERVER="${{PULSE_SERVER:-unix:/var/run/pulse/native}}"
           export SDL_AUDIODRIVER=pulse

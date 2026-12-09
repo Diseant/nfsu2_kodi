@@ -268,6 +268,86 @@ def apply_volume_to_sink(sink: str, volume_pct: Optional[int] = None, muted: Opt
     _log(f"Pulse volume → {vol_arg} mute={muted} (from Kodi)")
 
 
+# LibreELEC DRM/HDMI plays the picture about a second ahead of the sound.
+# Pulse adds this to the sink's reported latency. Negative means "device is
+# faster than you think", so clients keep less audio queued and the sound
+# comes out sooner. Pulse clamps a negative total at 0, so the 60ms buffer
+# cannot be asked to play audio that has not been rendered yet.
+LE_AUDIO_LEAD_USEC = -1_000_000
+
+
+def le_drm_session() -> bool:
+    """True only on the LibreELEC/CoreELEC DRM appliance, never desktop X11."""
+    if os.environ.get("NFSU2_DISPLAY_MODE") == "libreelec-gbm-compat":
+        return True
+    if os.path.isdir("/storage/.kodi") and not os.path.isdir("/tmp/.X11-unix"):
+        return True
+    return False
+
+
+def _sink_ports(dump: str, sink_name: str) -> list:
+    ports = []
+    current = ""
+    in_ports = False
+    for line in (dump or "").splitlines():
+        if line.startswith("Name:"):
+            current = line.split(":", 1)[1].strip()
+            in_ports = False
+            continue
+        if current != sink_name:
+            continue
+        stripped = line.strip()
+        if stripped.startswith("Ports:"):
+            in_ports = True
+            continue
+        if stripped.lower().startswith("active port:"):
+            name = stripped.split(":", 1)[1].strip()
+            if name and name not in ports:
+                ports.append(name)
+            continue
+        if not in_ports:
+            continue
+        if line and not line[0].isspace():
+            in_ports = False
+            continue
+        if ":" not in stripped:
+            continue
+        name = stripped.split(":", 1)[0].strip()
+        if name and " " not in name and name not in ports:
+            ports.append(name)
+    return ports
+
+
+def apply_le_audio_lead(sink: Optional[str] = None, *, force: bool = False) -> None:
+    """Shift LibreELEC DRM audio 1s earlier so it lines up with the picture.
+
+    Desktop / X11 / Wayland sessions are left alone. Volume is not touched.
+    """
+    if not force and not le_drm_session():
+        return
+    _code, dump = _pactl("list", "sinks")
+    names: list = []
+    if sink and sink != "@DEFAULT_SINK@":
+        names.append(sink)
+    else:
+        _c, short = _pactl("list", "short", "sinks")
+        for line in short.splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and "null" not in parts[1].lower():
+                names.append(parts[1])
+    applied = 0
+    for name in names:
+        for port in _sink_ports(dump, name):
+            code, out = _pactl(
+                "set-port-latency-offset", name, port, str(LE_AUDIO_LEAD_USEC)
+            )
+            if code == 0:
+                applied += 1
+            else:
+                _log(f"audio lead {name} {port}: {out.strip()}")
+    _log(f"LibreELEC DRM audio lead {LE_AUDIO_LEAD_USEC} usec on {applied} port(s)")
+
+
 def _configured_latency_usec(dump: str) -> int:
     vals = [int(n) for n in re.findall(r"configured\s+(\d+)\s+usec", dump or "", flags=re.I)]
     if not vals:
@@ -363,6 +443,7 @@ def ensure_pulse_sink_for_game(alsa_device: Optional[str] = None) -> Tuple[bool,
     _pactl("suspend-sink", target, "0")
     vol, muted = read_kodi_volume()
     apply_volume_to_sink(target, vol, muted)
+    apply_le_audio_lead(target)
     _log(f"default sink → {target} (Kodi ALSA={device}, vol={vol}% muted={muted})")
     return True, target
 

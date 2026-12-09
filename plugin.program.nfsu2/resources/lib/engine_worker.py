@@ -394,6 +394,12 @@ def main() -> int:
         cage = cage_or_reason
         compat.ensure_executable(cage)
         env = compat.prepare_env(addon_path, env, cage=cage, chrome_binary=backend)
+        env["NFSU2_DISPLAY_MODE"] = "libreelec-gbm-compat"
+        try:
+            runtime.blank_drm_hw_cursor()
+            print("[nfsu2-engine] DRM hardware cursor cleared", flush=True)
+        except Exception as cur_exc:
+            print(f"[nfsu2-engine] DRM cursor clear: {cur_exc}", flush=True)
         print(f"[nfsu2-engine] GBM session: cage={cage}")
         print(f"[nfsu2-engine] LD_LIBRARY_PATH={env.get('LD_LIBRARY_PATH')}")
         print(f"[nfsu2-engine] XDG_RUNTIME_DIR={env.get('XDG_RUNTIME_DIR')}")
@@ -667,6 +673,8 @@ def main() -> int:
                 audio_mod.apply_volume_to_sink(sink, vol, muted)
             else:
                 audio_mod.apply_volume_to_sink("@DEFAULT_SINK@", vol, muted)
+            if use_gbm_compat:
+                audio_mod.apply_le_audio_lead(sink or None, force=True)
             print(f"[nfsu2-engine] volume re-applied {vol}% muted={muted}", flush=True)
         except Exception as vexc:
             print(f"[nfsu2-engine] volume re-apply: {vexc}", flush=True)

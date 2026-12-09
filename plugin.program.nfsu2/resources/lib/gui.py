@@ -50,10 +50,12 @@ _NAV_ICONS = {
     "play": "icon-nav-play.png",
     "saves": "icon-nav-cloud.png",
     "cloud": "icon-nav-cloud.png",
-    "online": "icon-nav-play.png",
-    "friends": "icon-nav-cloud.png",
-    "crews": "icon-nav-cloud.png",
-    "music": "icon-nav-audio.png",
+    # Site sections added after the original nav. Each uses a different file
+    # that is already in media/ — not the Play / Cloud / Audio glyphs.
+    "online": "icon-btn-play.png",
+    "friends": "icon-btn-cloud.png",
+    "crews": "icon-btn-settings.png",
+    "music": "icon-btn-refresh.png",
     "graphics": "icon-nav-graphics.png",
     "game": "icon-nav-game.png",
     "mods": "icon-nav-mods.png",

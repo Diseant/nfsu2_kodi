@@ -7,9 +7,11 @@ JS virtual gamepad so official nfsu2.xyz stays controllable.
 
 Exit (return to Kodi):
   - Stop, Exit, Red  → immediate exit
-  - Home → site menu (#menu); stays until the player closes it
-  - Back short → styled "Wyjść do Kodi?" modal (or in-game Escape)
-  - Back held ~1.2s OR 3× quickly → exit
+  - Home → site menu (#menu); the menu stays until the player closes it
+  - Home again while that menu is open → "Wyjść do Kodi?" (OK confirms)
+  - Home held ~1.2s → exit immediately
+  - Back while the menu or exit dialog is open → the same dialog (arrows + OK)
+  - Back short in freeroam → site Escape; hold / triple Back → exit
 Physical gamepads are NOT opened here (Chrome native Gamepad API).
 """
 
@@ -351,10 +353,10 @@ def _inject_runtime_helpers(session: cdp.CDPSession) -> None:
             (document.documentElement || document.body).appendChild(el);
           }
           el.textContent = m ? 'MUTE' : ('Volume ' + p + '%');
-          el.style.cssText = 'position:fixed;left:50%;bottom:8%;transform:translateX(-50%);'
-            + 'z-index:2147483647;min-width:280px;padding:22px 36px;text-align:center;'
-            + 'background:rgba(8,8,8,.94);color:#c8f088;border:2px solid rgba(200,240,136,.9);'
-            + 'font:italic 700 56px/1 Helvetica,Arial,sans-serif;pointer-events:none;opacity:1;visibility:visible';
+          el.style.cssText = 'position:fixed;top:28px;right:28px;left:auto;bottom:auto;transform:none;'
+            + 'z-index:2147483647;width:156px;padding:8px 12px;text-align:right;'
+            + 'background:rgba(8,8,8,.94);color:#c8f088;border:1px solid rgba(200,240,136,.75);'
+            + 'font:italic 700 20px/1.1 Helvetica,Arial,sans-serif;pointer-events:none;opacity:1;visibility:visible';
           clearTimeout(window.__nfsu2VolOsdT);
           window.__nfsu2VolOsdT = setTimeout(function () {
             try { el.style.opacity = '0'; el.style.visibility = 'hidden'; } catch (eH) {}
@@ -368,7 +370,7 @@ def _inject_runtime_helpers(session: cdp.CDPSession) -> None:
   if (!document.getElementById('nfsu2-exit-hint')) {
     const d = document.createElement('div');
     d.id = 'nfsu2-exit-hint';
-    d.textContent = 'Menu: Home · Wyjście → Kodi: Stop · Back przytrzymaj';
+    d.textContent = 'Menu: Home · Wyjście do Kodi: Home ponownie albo Back w menu, potem OK · przytrzymaj Home';
     d.style.cssText = 'position:fixed;left:16px;bottom:16px;z-index:2147483647;padding:10px 16px;'
       + 'background:rgba(18,18,18,.88);border:1px solid rgba(200,240,136,.35);color:#c8f088;'
       + 'font:italic 600 13px/1.3 "Helvetica Neue",Helvetica,Arial,sans-serif;letter-spacing:.06em;'
@@ -431,6 +433,9 @@ class InputBridge:
         self._fds: List[int] = []
         self._back_down_at = 0.0
         self._back_taps: List[float] = []
+        self._home_down_at = 0.0
+        self._home_menu_was_open = False
+        self._exit_modal = False
         self._axes = [0.0, 0.0, 0.0, 0.0]
         self._buttons: List[float] = [0.0] * 17
         self._abs_ranges: Dict[Tuple[int, int], Tuple[int, int]] = {}  # (fd,code)->(min,max)
@@ -637,6 +642,96 @@ class InputBridge:
         except Exception as exc:
             _log(f"volume: {exc}")
 
+    def _drive_exit_ui(self, session: cdp.CDPSession, action: str) -> str:
+        """Drive the quit dialog without forwarding a second Home into the page.
+
+        Cage already delivers Home to Chrome. Dispatching it again toggles
+        #menu shut, so this only inspects the page and shows our own dialog.
+        """
+        js = (
+            "(() => {\n"
+            f"  var action = {json.dumps(action)};\n"
+            """  function modal() {
+    var m = document.getElementById('nfsu2-exit-modal');
+    if (!m || m.style.display === 'none' || m.style.display === '') return null;
+    return m;
+  }
+  function menuLatched() {
+    return !!(window.__nfsu2MenuOpenLatched
+      || document.querySelector('#menu[open], dialog#menu[open], dialog.menu[open]'));
+  }
+  function showModal() {
+    if (window.__nfsu2ShowExitModal) window.__nfsu2ShowExitModal();
+    if (window.__nfsu2ExitFocus) window.__nfsu2ExitFocus(0);
+    return 'exit-modal';
+  }
+  function confirmExit() {
+    if (window.__nfsu2ExitFocus) window.__nfsu2ExitFocus(0);
+    if (window.__nfsu2ExitActivate) return window.__nfsu2ExitActivate();
+    window.__nfsu2ExitRequested = true;
+    try { document.title = 'nfsu2-exit'; } catch (e) {}
+    return 'exit';
+  }
+  if (action === 'home-snap') {
+    if (modal()) return 'was-open';
+    if (window.__nfsu2MenuOpenLatched) return 'was-open';
+    return 'was-closed';
+  }
+  if (action === 'home-quit') {
+    if (modal()) return confirmExit();
+    return showModal();
+  }
+  if (action === 'left') {
+    if (!modal()) return 'noop';
+    if (window.__nfsu2ExitFocus) window.__nfsu2ExitFocus(0);
+    return 'focus-yes';
+  }
+  if (action === 'right') {
+    if (!modal()) return 'noop';
+    if (window.__nfsu2ExitFocus) window.__nfsu2ExitFocus(1);
+    return 'focus-no';
+  }
+  if (action === 'confirm') {
+    if (!modal()) return 'noop';
+    if ((window.__nfsu2ExitFocusIdx || 0) === 0) return confirmExit();
+    var m = document.getElementById('nfsu2-exit-modal');
+    if (m) m.style.display = 'none';
+    return 'modal-close';
+  }
+  if (action === 'back') {
+    var m = modal();
+    if (m) { m.style.display = 'none'; return 'modal-close'; }
+    if (menuLatched()) return showModal();
+    if (window.__nfsu2RealGame) {
+      try {
+        document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape',code:'Escape',keyCode:27,bubbles:true,cancelable:true}));
+        document.dispatchEvent(new KeyboardEvent('keyup', {key:'Escape',code:'Escape',keyCode:27,bubbles:true,cancelable:true}));
+      } catch (e) {}
+      return 'esc-game';
+    }
+    return showModal();
+  }
+  return 'noop';
+})()"""
+        )
+        try:
+            val = session.evaluate(js, await_promise=False, timeout=2.0)
+        except Exception as exc:
+            _log(f"exit ui {action}: {exc}")
+            return "err"
+        text = str(val or "")
+        if text == "exit-modal":
+            self._exit_modal = True
+        elif text in ("modal-close", "was-closed", "home-menu", "esc-game", "dismiss", "noop", "err"):
+            self._exit_modal = False
+        elif text == "exit":
+            self._exit_modal = False
+        return text
+
+    def _finish_exit_action(self, result: str, reason: str) -> None:
+        if result == "exit":
+            self._request_exit(reason)
+
     def _on_key(self, session: cdp.CDPSession, code: int, value: int) -> None:
         if value not in (0, 1, 2):
             return
@@ -647,14 +742,48 @@ class InputBridge:
             self._apply_volume_key(session, code)
             return
 
-        # Home opens the site menu (#menu). Cage already delivers the key to
-        # Chrome — a second CDP Home would toggle that menu shut. Do not exit.
+        # Home opens the site menu. Cage delivers that key itself — do not
+        # CDP-dispatch a second Home or the menu toggles shut. Hold exits.
+        # A later Home, once the menu latch is already set, opens the quit dialog.
         if code in (KEY_HOME, KEY_HOMEPAGE):
+            if value == 1:
+                self._home_down_at = time.time()
+                self._home_menu_was_open = self._drive_exit_ui(session, "home-snap") == "was-open"
+                return
+            if value == 2 and self._home_down_at and (time.time() - self._home_down_at) >= 1.2:
+                self._request_exit("hold-Home")
+                return
+            if value == 0 and self._home_down_at:
+                held = time.time() - self._home_down_at
+                self._home_down_at = 0.0
+                if held >= 1.2:
+                    self._request_exit("hold-Home")
+                    return
+                if self._home_menu_was_open or self._exit_modal:
+                    self._finish_exit_action(
+                        self._drive_exit_ui(session, "home-quit"),
+                        "home-quit",
+                    )
+                return
             return
 
         # Immediate exit
         if pressed and code in _EXIT_IMMEDIATE:
             self._request_exit(f"key {code}")
+            return
+
+        # Quit dialog is on screen: arrows and OK stay here, not in the game.
+        if self._exit_modal and pressed and code in (
+            KEY_LEFT, KEY_RIGHT, KEY_ENTER, KEY_NUMERIC_4, KEY_NUMERIC_6, KEY_NUMERIC_5,
+            BTN_DPAD_LEFT, BTN_DPAD_RIGHT, BTN_SOUTH, BTN_START,
+        ):
+            if code in (KEY_LEFT, KEY_NUMERIC_4, BTN_DPAD_LEFT):
+                action = "left"
+            elif code in (KEY_RIGHT, KEY_NUMERIC_6, BTN_DPAD_RIGHT):
+                action = "right"
+            else:
+                action = "confirm"
+            self._finish_exit_action(self._drive_exit_ui(session, action), "exit-modal-ok")
             return
 
         # Back/Esc: short → styled exit modal; hold / triple → exit to Kodi
@@ -677,26 +806,9 @@ class InputBridge:
                 if held >= 1.2:
                     self._request_exit("hold-Back-up")
                     return
-                # Short Back: during freeroam → site pause/location menus (Escape);
-                # before freeroam → plugin exit modal. Hold/triple still exit to Kodi.
-                try:
-                    session.evaluate(
-                        """(() => {
-                          if (window.__nfsu2RealGame) {
-                            try {
-                              document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape',code:'Escape',keyCode:27,bubbles:true,cancelable:true}));
-                              document.dispatchEvent(new KeyboardEvent('keyup', {key:'Escape',code:'Escape',keyCode:27,bubbles:true,cancelable:true}));
-                            } catch (e) {}
-                            return 'esc-game';
-                          }
-                          if (window.__nfsu2ShowExitModal) window.__nfsu2ShowExitModal();
-                          return 'exit-modal';
-                        })()""",
-                        await_promise=False,
-                        timeout=2.0,
-                    )
-                except Exception as exc:
-                    _log(f"back/esc: {exc}")
+                # Short Back: menu or quit dialog → that dialog (arrows + OK).
+                # Freeroam with the menu closed → site Escape. Hold/triple still exit.
+                self._finish_exit_action(self._drive_exit_ui(session, "back"), "back-quit")
                 return
 
         # Standard gamepad buttons → virtual pad indices (W3C standard mapping)

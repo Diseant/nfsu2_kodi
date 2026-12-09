@@ -11,6 +11,7 @@ Universal policy (LibreELEC / CoreELEC / desktop Linux / Windows / macOS):
 
 from __future__ import annotations
 
+import array
 import json
 import os
 import platform
@@ -38,7 +39,7 @@ CFT_JSON = (
     "https://googlechromelabs.github.io/chrome-for-testing/"
     "last-known-good-versions-with-downloads.json"
 )
-USER_AGENT = "plugin.program.nfsu2/1.8.1"
+USER_AGENT = "plugin.program.nfsu2/1.8.2"
 
 # PCI vendor IDs seen under /sys/class/drm/*/device/vendor
 _GPU_VENDOR_AMD = "0x1002"
@@ -174,21 +175,21 @@ def boot_blank_html_path() -> str:
     )
     # 16:9-safe centered loader — logo keeps aspect (object-fit:contain), never stretched.
     html = f"""<!DOCTYPE html>
-<html lang="en" style="background:#000;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none;overflow:hidden"><head>
+<html lang="en" style="background:#000;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGD4DwABBAEAgLvRWwAAAABJRU5ErkJggg==) 0 0;overflow:hidden"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="dark only">
 <meta name="theme-color" content="#000000">
 <title>Underground 2 Revived</title>
 <style>
-html,body{{margin:0;padding:0;background:#000!important;color:#c4c4c4;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;
+html,body{{margin:0;padding:0;background:#000!important;color:#c4c4c4;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGD4DwABBAEAgLvRWwAAAABJRU5ErkJggg==) 0 0!important;
   overflow:hidden!important;height:100%;width:100%;overscroll-behavior:none!important;
   scrollbar-width:none!important;-ms-overflow-style:none!important;
   font-family:"Helvetica Neue",Helvetica,Arial,sans-serif}}
 html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{{display:none!important;width:0!important;height:0!important}}
-html,body,*,*::before,*::after{{cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important}}
+html,body,*,*::before,*::after{{cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGD4DwABBAEAgLvRWwAAAABJRU5ErkJggg==) 0 0!important}}
 #splash{{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
-  background:#000!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;overflow:hidden!important;z-index:2147483646}}
+  background:#000!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGD4DwABBAEAgLvRWwAAAABJRU5ErkJggg==) 0 0!important;overflow:hidden!important;z-index:2147483646}}
 #inner{{display:flex;flex-direction:column;align-items:center;justify-content:center;
   width:min(90vw,720px);max-height:90vh;padding:24px;box-sizing:border-box}}
 #logo{{display:block;width:auto;height:auto;max-width:min(42vw,420px);max-height:min(28vh,220px);
@@ -202,10 +203,10 @@ html,body,*,*::before,*::after{{cursor:url(data:image/png;base64,iVBORw0KGgoAAAA
 @keyframes pulse{{0%,100%{{opacity:.35}}50%{{opacity:1}}}}
 </style>
 <script>
-try{{document.documentElement.style.cssText='background:#000!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none!important;overflow:hidden!important';}}catch(e){{}}
+try{{document.documentElement.style.cssText='background:#000!important;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGD4DwABBAEAgLvRWwAAAABJRU5ErkJggg==) 0 0!important;overflow:hidden!important';}}catch(e){{}}
 </script>
 </head>
-<body style="background:#000;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=) 0 0, none;overflow:hidden">
+<body style="background:#000;cursor:url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGD4DwABBAEAgLvRWwAAAABJRU5ErkJggg==) 0 0;overflow:hidden">
 <div id="splash"><div id="inner">{img}<div id="tag">nfsu2.xyz</div><div id="loading"><span>Loading</span></div></div></div>
 </body></html>
 """
@@ -251,10 +252,11 @@ _CURSOR_NAMES = (
 
 
 def _blank_xcursor_bytes(sizes: tuple = (16, 24, 32, 48, 64, 96)) -> bytes:
-    """Xcursor file of fully transparent images.
+    """Xcursor file cage/wlroots will actually keep.
 
-    A null CSS cursor is a null Wayland surface, and cage then draws the theme
-    pointer. The theme itself has to be blank or the pointer stays visible.
+    A fully transparent image is discarded, and cage then paints its built-in
+    arrow (`left_ptr`). One opaque pixel is enough for the theme to load and
+    is not a visible pointer on a TV.
     """
     images = []
     for size in sizes:
@@ -270,7 +272,10 @@ def _blank_xcursor_bytes(sizes: tuple = (16, 24, 32, 48, 64, 96)) -> bytes:
             0,
             0,
         )
-        images.append(header + (b"\x00\x00\x00\x00" * (size * size)))
+        pixels = bytearray(b"\x00\x00\x00\x00" * (size * size))
+        # CARD32 little-endian ARGB, alpha in the top byte.
+        pixels[0:4] = b"\x00\x00\x00\xff"
+        images.append(header + bytes(pixels))
     ntoc = len(images)
     pos = 16 + 12 * ntoc
     toc = b""
@@ -283,30 +288,54 @@ def _blank_xcursor_bytes(sizes: tuple = (16, 24, 32, 48, 64, 96)) -> bytes:
     return header + toc + blob
 
 
-def install_blank_cursor_theme(root: str = "/tmp/nfsu2-cursors") -> str:
-    """Write theme `nfsu2-blank` and return XCURSOR_PATH (the parent directory)."""
-    theme = os.path.join(root, "nfsu2-blank")
-    cursors = os.path.join(theme, "cursors")
+def _write_cursor_theme(theme_dir: str, payload: bytes) -> None:
+    cursors = os.path.join(theme_dir, "cursors")
     os.makedirs(cursors, exist_ok=True)
-    payload = _blank_xcursor_bytes()
-    for name in _CURSOR_NAMES:
+    # `none` included: a CSS cursor of `none` is a null Wayland surface, and
+    # cage substitutes left_ptr. The named cursor has to exist and be tiny.
+    names = tuple(_CURSOR_NAMES) + ("none", "invisible", "blank")
+    for name in names:
         path = os.path.join(cursors, name)
         try:
             with open(path, "wb") as fh:
                 fh.write(payload)
         except OSError:
             continue
-    index = os.path.join(theme, "index.theme")
+    index = os.path.join(theme_dir, "index.theme")
     try:
         with open(index, "w", encoding="utf-8") as fh:
             fh.write(
                 "[Icon Theme]\n"
-                "Name=nfsu2-blank\n"
-                "Comment=Transparent kiosk cursor\n"
-                "Inherits=nfsu2-blank\n"
+                f"Name={os.path.basename(theme_dir)}\n"
+                "Comment=Invisible kiosk cursor\n"
             )
     except OSError:
         pass
+
+
+def install_blank_cursor_theme(root: str = "/tmp/nfsu2-cursors") -> str:
+    """Write `nfsu2-blank` and `default` and return XCURSOR_PATH.
+
+    No Inherits line: inheriting itself makes libxcursor reject the theme,
+    and inheriting Adwaita/hicolor brings the arrow back. Cage asks for
+    `left_ptr` via the theme in XCURSOR_PATH, then ~/.icons.
+    """
+    payload = _blank_xcursor_bytes()
+    for theme_name in ("nfsu2-blank", "default"):
+        _write_cursor_theme(os.path.join(root, theme_name), payload)
+    # Desktop sessions must keep the user's icon theme. The appliance home
+    # is only mirrored so cage still finds left_ptr if it drops XCURSOR_PATH.
+    if os.path.isdir("/storage/.kodi"):
+        home = os.environ.get("HOME") or "/storage"
+        for base in (
+            os.path.join(home, ".icons"),
+            os.path.join(home, ".local", "share", "icons"),
+        ):
+            dest = os.path.join(base, "nfsu2-blank")
+            try:
+                _write_cursor_theme(dest, payload)
+            except OSError:
+                continue
     return root
 
 
@@ -393,21 +422,101 @@ def hide_system_cursor_x11() -> None:
 def apply_cursor_hide_env(env: Optional[dict] = None) -> dict:
     """Env tweaks so cage/wlroots and Chrome paint no visible OS pointer.
 
-    A null CSS cursor asks Chrome for a null surface. wlroots then draws
-    the Xcursor theme instead, which is why the pointer stayed visible on
-    LibreELEC. A fully transparent theme plus a 32px size (size 1 misses the
-    theme and falls back to Adwaita) hides it. Hardware cursors bypass that
-    theme, so they stay off.
+    A null CSS cursor (`cursor:none`) is a null Wayland surface. cage then
+    draws its built-in left_ptr, which is why the pointer stayed on screen.
+    Chrome is given a 1×1 cursor image instead, and cage is given a theme
+    whose left_ptr is that same dot. Size 1 misses the theme and falls back
+    to Adwaita, so the size stays 32. Hardware cursors ignore the theme.
     """
     out = dict(env or os.environ)
     try:
-        out["XCURSOR_PATH"] = install_blank_cursor_theme()
+        path = install_blank_cursor_theme()
+        extra = []
+        home = out.get("HOME") or ""
+        if home:
+            extra.append(os.path.join(home, ".icons"))
+            extra.append(os.path.join(home, ".local", "share", "icons"))
+        out["XCURSOR_PATH"] = ":".join([path] + extra)
     except OSError as exc:
         xbmc.log(f"[nfsu2] blank cursor theme: {exc}", xbmc.LOGWARNING)
     out["XCURSOR_THEME"] = "nfsu2-blank"
     out["XCURSOR_SIZE"] = "32"
     out["WLR_NO_HARDWARE_CURSORS"] = "1"
     return out
+
+
+def blank_drm_hw_cursor() -> None:
+    """Clear a hardware cursor plane Kodi may have left on the DRM card.
+
+    cage is started with WLR_NO_HARDWARE_CURSORS, but that does not always
+    turn off a cursor plane that is already on. Failures are ignored: the
+    theme and the CSS cursor still apply.
+    """
+    import fcntl
+
+    getresources = 0xC04064A0
+    setcursor = 0xC01C64A3
+    try:
+        names = sorted(os.listdir("/dev/dri"))
+    except OSError:
+        return
+    for name in names:
+        if not (name.startswith("card") and name[4:].isdigit()):
+            continue
+        try:
+            fd = os.open(os.path.join("/dev/dri", name), os.O_RDWR | os.O_CLOEXEC)
+        except OSError:
+            continue
+        try:
+            info = bytearray(64)
+            try:
+                fcntl.ioctl(fd, getresources, info, True)
+            except OSError as exc:
+                xbmc.log(f"[nfsu2] drm resources {name}: {exc}", xbmc.LOGDEBUG)
+                continue
+            count_fbs = struct.unpack_from("<I", info, 32)[0]
+            count_crtcs = struct.unpack_from("<I", info, 36)[0]
+            count_connectors = struct.unpack_from("<I", info, 40)[0]
+            count_encoders = struct.unpack_from("<I", info, 44)[0]
+            if count_crtcs <= 0 or count_crtcs > 16:
+                continue
+            if count_fbs > 64 or count_connectors > 64 or count_encoders > 64:
+                continue
+            crtcs = array.array("I", [0]) * count_crtcs
+            fbs = array.array("I", [0]) * max(count_fbs, 1)
+            conns = array.array("I", [0]) * max(count_connectors, 1)
+            encs = array.array("I", [0]) * max(count_encoders, 1)
+            packed = struct.pack(
+                "<4Q8I",
+                fbs.buffer_info()[0],
+                crtcs.buffer_info()[0],
+                conns.buffer_info()[0],
+                encs.buffer_info()[0],
+                count_fbs,
+                count_crtcs,
+                count_connectors,
+                count_encoders,
+                0,
+                0,
+                0,
+                0,
+            )
+            buf = bytearray(packed)
+            try:
+                fcntl.ioctl(fd, getresources, buf, True)
+            except OSError as exc:
+                xbmc.log(f"[nfsu2] drm resources2 {name}: {exc}", xbmc.LOGDEBUG)
+                continue
+            for crtc in crtcs:
+                if not crtc:
+                    continue
+                blob = bytearray(struct.pack("<IIiiIII", 1, int(crtc), 0, 0, 0, 0, 0))
+                try:
+                    fcntl.ioctl(fd, setcursor, blob, True)
+                except OSError as exc:
+                    xbmc.log(f"[nfsu2] drm cursor {name} crtc={crtc}: {exc}", xbmc.LOGDEBUG)
+        finally:
+            os.close(fd)
 
 
 def boot_blank_url() -> str:
